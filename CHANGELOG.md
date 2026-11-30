@@ -1,4 +1,13 @@
 
+## 0.39.1 - 2026-11-30
+
+### Fixed
+- Scope version reads to the caller
+- Answer not found when retracting another user's version
+- Only rewrite resolved identity subjects
+
+
+
 ## 0.39.0 - 2026-11-28
 
 ### Added
