@@ -21,9 +21,9 @@ require (
 	github.com/swaggo/files v1.0.1
 	github.com/swaggo/gin-swagger v1.6.1
 	github.com/swaggo/swag v1.16.6
-	github.com/sweetrpg/api-core.go v0.4.0
+	github.com/sweetrpg/api-core.go v0.4.1
 	github.com/sweetrpg/authz-client.go v0.2.0
-	github.com/sweetrpg/catalog-data.go v0.21.1
+	github.com/sweetrpg/catalog-data.go v0.21.2
 	github.com/sweetrpg/catalog-objects.go v0.6.1
 	github.com/sweetrpg/common.go v0.0.16
 	github.com/sweetrpg/model-core.go v0.1.0
@@ -119,7 +119,6 @@ require (
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
 	github.com/yuin/gopher-lua v1.1.2 // indirect
 	github.com/zerodha/logf v0.5.5 // indirect
-	go.jtlabs.io/query v1.6.1 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.8.2 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.46.0 // indirect
