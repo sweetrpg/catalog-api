@@ -1,4 +1,11 @@
 
+## 0.39.2 - 2026-12-01
+
+### Fixed
+- Filter volumes by exact title and tag name via updated libraries
+
+
+
 ## 0.39.1 - 2026-11-30
 
 ### Fixed
