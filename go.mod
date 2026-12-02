@@ -25,7 +25,7 @@ require (
 	github.com/sweetrpg/api-core.go v0.4.1
 	github.com/sweetrpg/authz-client.go v0.2.0
 	github.com/sweetrpg/catalog-data.go v0.21.2
-	github.com/sweetrpg/catalog-objects.go v0.6.1
+	github.com/sweetrpg/catalog-objects.go v0.7.0
 	github.com/sweetrpg/common.go v0.0.16
 	github.com/sweetrpg/model-core.go v0.1.0
 	github.com/sweetrpg/mongodb.go v0.0.193
