@@ -1920,13 +1920,13 @@ const docTemplate = `{
         "server.pendingStagedAssetsResponse": {
             "type": "object",
             "properties": {
-                "coverAssetIds": {
+                "coverAssetHashes": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
-                "sampleAssetIds": {
+                "sampleAssetHashes": {
                     "type": "array",
                     "items": {
                         "type": "string"

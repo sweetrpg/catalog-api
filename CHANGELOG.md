@@ -1,4 +1,12 @@
 
+## 0.40.0 - 2026-12-02
+
+### Added
+- Return SHA-256 hashes of pending asset IDs
+- Redact identity fields for non-admin callers
+
+
+
 ## 0.39.2 - 2026-12-01
 
 ### Fixed

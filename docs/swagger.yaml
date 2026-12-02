@@ -124,11 +124,11 @@ definitions:
     type: object
   server.pendingStagedAssetsResponse:
     properties:
-      coverAssetIds:
+      coverAssetHashes:
         items:
           type: string
         type: array
-      sampleAssetIds:
+      sampleAssetHashes:
         items:
           type: string
         type: array

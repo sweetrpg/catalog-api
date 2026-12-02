@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 
 	"github.com/getsentry/sentry-go"
@@ -15,9 +17,23 @@ func setupStagedAssetHandlers(g *gin.Engine) {
 	g.GET("/staged-assets/pending", listPendingStagedAssets)
 }
 
+// pendingStagedAssetsResponse carries SHA-256 hashes of the asset IDs, not the IDs: the endpoint
+// is unauthenticated, and a raw staged ID would let any caller read or claim another
+// submitter's staged file.
 type pendingStagedAssetsResponse struct {
-	CoverAssetIds  []string `json:"coverAssetIds"`
-	SampleAssetIds []string `json:"sampleAssetIds"`
+	CoverAssetHashes  []string `json:"coverAssetHashes"`
+	SampleAssetHashes []string `json:"sampleAssetHashes"`
+}
+
+// hashAssetIDs returns the lowercase hex SHA-256 of each ID, in order. It never returns nil, so
+// an empty list encodes as [] and not null.
+func hashAssetIDs(ids []string) []string {
+	hashes := make([]string, len(ids))
+	for i, id := range ids {
+		sum := sha256.Sum256([]byte(id))
+		hashes[i] = hex.EncodeToString(sum[:])
+	}
+	return hashes
 }
 
 // List staged asset ids a pending submission still references.
@@ -25,7 +41,8 @@ type pendingStagedAssetsResponse struct {
 //	@Summary		List staged asset ids referenced by a pending submission
 //	@Description	Internal, unauthenticated (matches other GET list endpoints) - called by
 //					assets-web's periodic reclaim job so it never deletes a staged cover/sample
-//					still needed by a pending volume version.
+//					still needed by a pending volume version. Returns SHA-256 hashes of the
+//					asset IDs, not the IDs.
 //	@Tags			staged-assets
 //	@Produce		json
 //	@Success		200	{object}	pendingStagedAssetsResponse
@@ -43,7 +60,7 @@ func listPendingStagedAssets(c *gin.Context) {
 	logging.Logger.Debug("listPendingStagedAssets: exit", "covers", len(pending.CoverAssetIds), "samples", len(pending.SampleAssetIds))
 
 	c.JSON(http.StatusOK, pendingStagedAssetsResponse{
-		CoverAssetIds:  pending.CoverAssetIds,
-		SampleAssetIds: pending.SampleAssetIds,
+		CoverAssetHashes:  hashAssetIDs(pending.CoverAssetIds),
+		SampleAssetHashes: hashAssetIDs(pending.SampleAssetIds),
 	})
 }
