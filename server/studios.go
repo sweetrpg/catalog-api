@@ -67,6 +67,7 @@ var studioVersionConfig = entityVersionAPIConfig[vo.StudioVO, vo.StudioVersionVO
 	},
 	versionState:  func(v *vo.StudioVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.StudioVersionVO) int { return v.Version },
+	baseVersion:   func(v *vo.StudioVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.StudioVO]{
 		"name": {
 			get: func(v *vo.StudioVO) string { return v.Name },

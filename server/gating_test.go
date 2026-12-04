@@ -81,7 +81,7 @@ func TestPendingVolumeRefusesAnotherUsersUpload(t *testing.T) {
 }
 
 func TestPublishAction(t *testing.T) {
-	if publishAction(1) != "created" || publishAction(2) != "updated" {
+	if publishAction(nil) != "created" || publishAction(new(int)) != "updated" {
 		t.Error("publishAction is wrong")
 	}
 }
@@ -114,4 +114,32 @@ func newCreateRouter(t *testing.T, role string) *gin.Engine {
 	setupPersonHandlers(r, cache, cachettl.Config{}, client, nil)
 	setupLicenseHandlers(r, cache, cachettl.Config{}, client, nil)
 	return r
+}
+
+func TestReturnedSubmissionKeepsItsSlot(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, "on")
+	t.Setenv("SUBMISSION_CAP_DEFAULT_PUBLISHER", "100000")
+	rec := doPost(t, newCreateRouter(t, authz.RoleSubmitter), "/publishers", map[string]any{"name": "Returned"})
+	var created pendingCreateResponse
+	decodeBody(t, rec, &created)
+	before, err := data.CountSlots(t.Context(), "publisher", "auth0|test-reviewer")
+	if err != nil {
+		t.Fatalf("CountSlots() error = %v", err)
+	}
+	editor := newCreateRouter(t, authz.RoleEditor)
+	path := "/publishers/" + created.ID + "/versions/1/reject"
+
+	if missing := doPost(t, editor, path, nil); missing.Code != http.StatusBadRequest {
+		t.Fatalf("no mode = %d %s", missing.Code, missing.Body.String())
+	}
+	got := doPost(t, editor, path, map[string]any{"mode": "return", "note": "more please"})
+
+	var body reviewVersionResponse
+	decodeBody(t, got, &body)
+	if got.Code != http.StatusOK || body.State != "returned" {
+		t.Fatalf("return = %d %s", got.Code, got.Body.String())
+	}
+	if after, _ := data.CountSlots(t.Context(), "publisher", "auth0|test-reviewer"); after != before {
+		t.Errorf("slots = %d, want %d", after, before)
+	}
 }

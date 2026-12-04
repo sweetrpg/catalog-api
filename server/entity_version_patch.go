@@ -66,6 +66,7 @@ type entityVersionAPIConfig[T any, V any] struct {
 	restore           func(c *gin.Context, id string) error
 	versionState      func(*V) string
 	versionNumber     func(*V) int
+	baseVersion       func(*V) *int
 	// onPublishEvent is called after successful persistence to publish events.
 	// action is one of: "created", "updated", "deleted".
 	// data is the entity's current state (or null for delete).
@@ -455,6 +456,21 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if req.Fields != nil {
 			selectedFields = *req.Fields
 		}
+		// Only volumes have links to keep; ignoring a veto would accept what the reviewer refused.
+		if !req.Vetoes.empty() {
+			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_veto", Message: "this record type takes no vetoes"})
+			return
+		}
+		// Read before the accept: a version with no base publishes the record for the first time.
+		submitted, err := cfg.getVersion(c, id, version, internalReader)
+		if err != nil {
+			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+			return
+		}
+		var base *int
+		if submitted != nil {
+			base = cfg.baseVersion(submitted)
+		}
 		accepted, conflicts, err := cfg.acceptVersion(c, id, version, selectedFields, authz.Viewer(c), nil)
 		if err != nil {
 			sentry.CaptureException(err)
@@ -465,7 +481,7 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if cfg.onPublishEvent != nil {
 			result, err := cfg.get(c, id)
 			if err == nil && result != nil {
-				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), publishAction(cfg.versionNumber(accepted)), *result)
+				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), publishAction(base), *result)
 			}
 		}
 
@@ -494,12 +510,19 @@ func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Han
 		if req.Note != "" {
 			note = &req.Note
 		}
-		if err := cfg.rejectVersion(c, id, version, authz.Viewer(c), note); err != nil {
+		mode, ok := rejectMode(c, req.Mode)
+		if !ok {
+			return
+		}
+		state, err := applyRejection(c.Request.Context(), mode, cfg.recordType, id, version, authz.Viewer(c), note, func() error {
+			return cfg.rejectVersion(c, id, version, authz.Viewer(c), note)
+		})
+		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusBadRequest, "reject_failed")
 			return
 		}
-		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: "rejected"})
+		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(state)})
 	}
 }
 
