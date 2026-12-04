@@ -56,6 +56,53 @@ func resubmit(c *gin.Context, entityType string, version int, changes bson.M) bo
 	return true
 }
 
+// versionRef is what the edit guard reads of a version.
+type versionRef struct {
+	number           int
+	id, submissionID string
+	state            string
+}
+
+// takesEdits reports whether a resubmit of version can still apply changes. Once it has a
+// resubmission, the data layer ignores changes and reports success, which would lose them. That
+// includes a version still "returned" because a crash left the older one unsettled.
+func takesEdits(versions []versionRef, version int) bool {
+	var target *versionRef
+	for i := range versions {
+		if versions[i].number == version {
+			target = &versions[i]
+		}
+	}
+	// Not the caller's: the data layer answers 404.
+	if target == nil {
+		return true
+	}
+	slot := target.submissionID
+	if slot == "" {
+		slot = target.id
+	}
+	for _, v := range versions {
+		if v.number > version && v.submissionID == slot {
+			return false
+		}
+	}
+	return target.state == string(catalogmodels.VersionStateReturned)
+}
+
+// guardEdits writes a 409 and returns false if edits to version would be dropped.
+func guardEdits(c *gin.Context, versions []versionRef, err error, version int) bool {
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return false
+	}
+	if !takesEdits(versions, version) {
+		c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "already_resubmitted",
+			Message: "this version can't take edits; reload your submissions. Resubmitting it without edits is safe"})
+		return false
+	}
+	return true
+}
+
 // tagModels turns tag names into stored tags, refusing a repeated name as other writes do.
 func tagModels(names []string) ([]modelcore.Tag, error) {
 	seen := map[string]bool{}
@@ -119,6 +166,16 @@ func resubmitEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.H
 		if err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_request")
 			return
+		}
+		if len(changes) > 0 {
+			found, err := cfg.listVersions(c, c.Param("id"), data.VersionReader{UserID: authz.Viewer(c)})
+			refs := make([]versionRef, len(found))
+			for i, v := range found {
+				refs[i] = cfg.versionRef(v)
+			}
+			if !guardEdits(c, refs, err, version) {
+				return
+			}
 		}
 		resubmit(c, cfg.recordType, version, changes)
 	}
@@ -192,6 +249,14 @@ func resubmitVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	}
 	changes := bson.M{}
 	if session != nil {
+		found, err := data.ListVolumeVersions(c.Request.Context(), c.Param("id"), data.VersionReader{UserID: authz.Viewer(c)})
+		refs := make([]versionRef, len(found))
+		for i, v := range found {
+			refs[i] = versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+		}
+		if !guardEdits(c, refs, err, version) {
+			return
+		}
 		if changes, err = sessionChanges(sessionKey, session); err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_session")
 			return

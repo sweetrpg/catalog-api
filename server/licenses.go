@@ -66,7 +66,10 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 	},
 	versionState:  func(v *vo.LicenseVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.LicenseVersionVO) int { return v.Version },
-	baseVersion:   func(v *vo.LicenseVersionVO) *int { return v.BaseVersion },
+	versionRef: func(v *vo.LicenseVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.LicenseVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.LicenseVO]{
 		"title": {
 			get: func(v *vo.LicenseVO) string { return v.Title },

@@ -64,3 +64,31 @@ func TestResubmitRefusesDuplicateTags(t *testing.T) {
 		t.Error("duplicate tags accepted")
 	}
 }
+
+func TestRepeatResubmitDoesNotDropEdits(t *testing.T) {
+	id := returnedPublisher(t)
+	r := newCreateRouter(t, authz.RoleSubmitter)
+	path := "/publishers/" + id + "/versions/1/resubmit"
+	if first := doPost(t, r, path, map[string]any{"name": "Second"}); first.Code != http.StatusAccepted {
+		t.Fatalf("resubmit = %d %s", first.Code, first.Body.String())
+	}
+
+	stale := doPost(t, r, path, map[string]any{"name": "Lost"})
+
+	if stale.Code != http.StatusConflict {
+		t.Errorf("stale edit = %d %s, want 409", stale.Code, stale.Body.String())
+	}
+	if repeat := doPost(t, r, path, nil); repeat.Code != http.StatusAccepted {
+		t.Errorf("bodyless repeat = %d %s", repeat.Code, repeat.Body.String())
+	}
+}
+
+func TestTakesEdits(t *testing.T) {
+	returned := versionRef{1, "a", "s", "returned"}
+	if !takesEdits([]versionRef{returned}, 1) {
+		t.Error("a returned version with no resubmission takes edits")
+	}
+	if takesEdits([]versionRef{returned, {2, "b", "s", "submitted"}}, 1) {
+		t.Error("an unsettled resubmission would drop edits")
+	}
+}

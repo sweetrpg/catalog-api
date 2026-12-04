@@ -65,6 +65,7 @@ type entityVersionAPIConfig[T any, V any] struct {
 	versionState      func(*V) string
 	versionNumber     func(*V) int
 	baseVersion       func(*V) *int
+	versionRef        func(*V) versionRef
 	// onPublishEvent is called after successful persistence to publish events.
 	// action is one of: "created", "updated", "deleted".
 	// data is the entity's current state (or null for delete).

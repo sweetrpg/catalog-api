@@ -64,7 +64,10 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 	},
 	versionState:  func(v *vo.PublisherVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.PublisherVersionVO) int { return v.Version },
-	baseVersion:   func(v *vo.PublisherVersionVO) *int { return v.BaseVersion },
+	versionRef: func(v *vo.PublisherVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.PublisherVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.PublisherVO]{
 		"name": {
 			get: func(v *vo.PublisherVO) string { return v.Name },
