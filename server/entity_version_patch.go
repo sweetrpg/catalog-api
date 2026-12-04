@@ -85,11 +85,20 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if !ok {
 			return
 		}
-		create := cfg.create
+		var id *string
+		var err error
 		if pending {
-			create = cfg.createPending
+			err = withSlot(c, cfg.recordType, func() (string, int, error) {
+				created, err := cfg.createPending(c, &entity, authz.Viewer(c))
+				if err != nil || created == nil {
+					return "", 0, err
+				}
+				id = created
+				return *created, 1, nil
+			})
+		} else {
+			id, err = cfg.create(c, &entity, authz.Viewer(c))
 		}
-		id, err := create(c, &entity, authz.Viewer(c))
 		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusInternalServerError, "create_failed")
@@ -260,7 +269,19 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 			state = catalogmodels.VersionStateLive
 		}
 
-		version, err := cfg.createVersion(c, id, &updated, state)
+		var version *V
+		submit := func() (string, int, error) {
+			version, err = cfg.createVersion(c, id, &updated, state)
+			if err != nil || version == nil {
+				return "", 0, err
+			}
+			return id, cfg.versionNumber(version), nil
+		}
+		if state == catalogmodels.VersionStateSubmitted {
+			err = withSlot(c, cfg.recordType, submit)
+		} else {
+			_, _, err = submit()
+		}
 		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusInternalServerError, "update_failed")

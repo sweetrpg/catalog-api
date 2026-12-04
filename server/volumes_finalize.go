@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-contrib/cache/persistence"
@@ -11,10 +12,12 @@ import (
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/assets"
+	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-api/submissioncap"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
 	modelcore "github.com/sweetrpg/model-core.go/vo"
 )
@@ -128,27 +131,8 @@ func finalizeVolumeSession(
 	}
 
 	logging.Logger.Info("finalizeVolumeSession: submitter path", "userId", userID, "volumeId", volumeID)
-	// Submitter: check the unapproved-submission cap before creating anything - a rejected
-	// finalize must not touch the session (existing.RecordID stays theirs to retry) or count
-	// against the cap itself.
-	capValue, err := submissioncap.CapFor(c.Request.Context(), userID)
-	if err != nil {
-		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
-		return
-	}
-	pendingCount, err := data.CountSubmittedVolumeVersionsBySubmitter(c.Request.Context(), userID)
-	if err != nil {
-		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
-		return
-	}
-	if int(pendingCount) >= capValue {
-		logging.Logger.Warn("finalizeVolumeSession: submission cap reached", "userId", userID, "pending", pendingCount, "cap", capValue)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{
-			Error:   "submission_cap_reached",
-			Message: fmt.Sprintf("You have %d pending submissions, at your cap of %d - retract one before finalizing another", pendingCount, capValue),
-		})
+	// With gating on, withSlot checks the cap around the write. Off keeps the earlier check.
+	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn && !underPendingCap(c, userID) {
 		return
 	}
 
@@ -181,11 +165,19 @@ func finalizeVolumeSession(
 		stagedCoverAssetId = &session.StagedCoverAssetId
 	}
 
-	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(c.Request.Context(), volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
+	var version *vo.VolumeVersionVO
+	err = withSlot(c, recordTypeVolume, func() (string, int, error) {
+		var err error
+		version, err = data.CreateSubmittedVolumeVersionWithStagedAssets(c.Request.Context(), volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
+		if err != nil || version == nil {
+			return "", 0, err
+		}
+		return volumeID, version.Version, nil
+	})
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: submitted version creation failed", "volumeId", volumeID, "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "propose_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "propose_failed")
 		return
 	}
 	if version == nil {
@@ -219,4 +211,30 @@ func fieldsToPatchRequest(fields map[string]any) (patchVolumeRequest, error) {
 		return patchVolumeRequest{}, fmt.Errorf("unmarshal session fields: %w", err)
 	}
 	return req, nil
+}
+
+// underPendingCap is the cap check used while gating is off: pending volume submissions against
+// the volume cap. It writes the response when it returns false.
+func underPendingCap(c *gin.Context, userID string) bool {
+	capValue, err := submissioncap.CapFor(c.Request.Context(), userID, submissioncap.Volume)
+	if err != nil {
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		return false
+	}
+	pendingCount, err := data.CountSubmittedVolumeVersionsBySubmitter(c.Request.Context(), userID)
+	if err != nil {
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		return false
+	}
+	if int(pendingCount) >= capValue {
+		logging.Logger.Warn("finalizeVolumeSession: submission cap reached", "userId", userID, "pending", pendingCount, "cap", capValue)
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{
+			Error:   "submission_cap_reached",
+			Message: fmt.Sprintf("You have %d pending submissions, at your cap of %d - retract one before finalizing another", pendingCount, capValue),
+		})
+		return false
+	}
+	return true
 }

@@ -22,47 +22,47 @@ func TestMain(m *testing.M) {
 }
 
 func TestDefaultFallsBackWithoutEnvVar(t *testing.T) {
-	_ = os.Unsetenv(DefaultCapEnvVar)
-	if got := Default(); got != defaultCap {
-		t.Errorf("Default() = %d, want %d", got, defaultCap)
+	t.Setenv(DefaultCapEnvVar, "")
+	if got := Default(Volume); got != 25 {
+		t.Errorf("Default(Volume) = %d, want 25", got)
 	}
 }
 
 func TestDefaultReadsEnvVar(t *testing.T) {
 	t.Setenv(DefaultCapEnvVar, "10")
-	if got := Default(); got != 10 {
-		t.Errorf("Default() = %d, want 10", got)
+	if got := Default(Volume); got != 10 {
+		t.Errorf("Default(Volume) = %d, want 10", got)
 	}
 }
 
 func TestDefaultIgnoresInvalidEnvVar(t *testing.T) {
 	t.Setenv(DefaultCapEnvVar, "not-a-number")
-	if got := Default(); got != defaultCap {
-		t.Errorf("Default() = %d, want %d (fallback on invalid value)", got, defaultCap)
+	if got := Default(Volume); got != 25 {
+		t.Errorf("Default(Volume) = %d, want 25 (fallback on invalid value)", got)
 	}
 }
 
 func TestCapForFallsBackToDefaultWithoutOverride(t *testing.T) {
-	_ = os.Unsetenv(DefaultCapEnvVar)
+	t.Setenv(DefaultCapEnvVar, "")
 	ctx := t.Context()
 
-	got, err := CapFor(ctx, "user-no-override")
+	got, err := CapFor(ctx, "user-no-override", Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}
-	if got != defaultCap {
-		t.Errorf("CapFor() = %d, want %d", got, defaultCap)
+	if got != 25 {
+		t.Errorf("CapFor() = %d, want 25", got)
 	}
 }
 
 func TestSetOverrideChangesOnlyThatUser(t *testing.T) {
 	ctx := t.Context()
 
-	if err := SetOverride(ctx, "user-override-1", 5); err != nil {
+	if err := SetOverride(ctx, "user-override-1", Volume, 5); err != nil {
 		t.Fatalf("SetOverride() error = %v", err)
 	}
 
-	got, err := CapFor(ctx, "user-override-1")
+	got, err := CapFor(ctx, "user-override-1", Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}
@@ -70,30 +70,43 @@ func TestSetOverrideChangesOnlyThatUser(t *testing.T) {
 		t.Errorf("CapFor(user-override-1) = %d, want 5", got)
 	}
 
-	other, err := CapFor(ctx, "user-unaffected")
+	other, err := CapFor(ctx, "user-unaffected", Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}
-	if other != Default() {
-		t.Errorf("CapFor(user-unaffected) = %d, want %d (unaffected by another user's override)", other, Default())
+	if other != Default(Volume) {
+		t.Errorf("CapFor(user-unaffected) = %d, want %d (unaffected by another user's override)", other, Default(Volume))
 	}
 }
 
 func TestClearOverrideRestoresDefault(t *testing.T) {
 	ctx := t.Context()
 
-	if err := SetOverride(ctx, "user-override-2", 3); err != nil {
+	if err := SetOverride(ctx, "user-override-2", Volume, 3); err != nil {
 		t.Fatalf("SetOverride() error = %v", err)
 	}
-	if err := ClearOverride(ctx, "user-override-2"); err != nil {
+	if err := ClearOverride(ctx, "user-override-2", Volume); err != nil {
 		t.Fatalf("ClearOverride() error = %v", err)
 	}
 
-	got, err := CapFor(ctx, "user-override-2")
+	got, err := CapFor(ctx, "user-override-2", Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}
-	if got != Default() {
-		t.Errorf("CapFor() after clear = %d, want %d", got, Default())
+	if got != Default(Volume) {
+		t.Errorf("CapFor() after clear = %d, want %d", got, Default(Volume))
+	}
+}
+
+func TestTypesHaveSeparateCaps(t *testing.T) {
+	ctx := t.Context()
+	if err := SetOverride(ctx, "user-typed", "publisher", 3); err != nil {
+		t.Fatalf("SetOverride() error = %v", err)
+	}
+	t.Setenv(DefaultCapEnvVar+"_STUDIO", "7")
+	for entityType, want := range map[string]int{"publisher": 3, "studio": 7, "license": 10, "person": 50, Volume: Default(Volume)} {
+		if got, err := CapFor(ctx, "user-typed", entityType); err != nil || got != want {
+			t.Errorf("CapFor(%s) = %d, %v, want %d", entityType, got, err, want)
+		}
 	}
 }

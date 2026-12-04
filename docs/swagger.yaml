@@ -178,11 +178,37 @@ definitions:
     properties:
       cap:
         type: integer
+      type:
+        description: Type is the entity type the cap applies to; empty means volume.
+        type: string
     type: object
   server.submissionCapResponse:
     properties:
       cap:
         type: integer
+      type:
+        type: string
+      userId:
+        type: string
+    type: object
+  server.submissionCapUsage:
+    properties:
+      inUse:
+        type: integer
+      limit:
+        type: integer
+      source:
+        description: '"override" or "default"'
+        type: string
+      type:
+        type: string
+    type: object
+  server.submissionCapsResponse:
+    properties:
+      caps:
+        items:
+          $ref: '#/definitions/server.submissionCapUsage'
+        type: array
       userId:
         type: string
     type: object
@@ -1105,6 +1131,29 @@ paths:
       tags:
       - systems
   /users/{userId}/submission-cap:
+    get:
+      description: admin only. Each type's limit, where it comes from, and slots in
+        use.
+      parameters:
+      - description: User ID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.submissionCapsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a user's submission caps
+      tags:
+      - users
     put:
       consumes:
       - application/json
@@ -1129,6 +1178,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/server.submissionCapResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
         "500":
           description: Internal Server Error
           schema:
