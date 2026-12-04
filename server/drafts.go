@@ -1,0 +1,267 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/getsentry/sentry-go"
+	"github.com/gin-gonic/gin"
+	apiv "github.com/sweetrpg/api-core.go/vo"
+	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/constants"
+	"github.com/sweetrpg/catalog-api/submissioncap"
+	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/catalog-objects.go/vo"
+	"github.com/sweetrpg/common.go/logging"
+)
+
+const (
+	draftTTL = 30 * 24 * time.Hour
+	// draftSubmitTimeout must stay well under the data layer's two minute claim lease.
+	draftSubmitTimeout = 20 * time.Second
+)
+
+// errDraftBusy means another request is submitting this draft, or already did.
+var errDraftBusy = errors.New("this draft is being submitted or was already submitted")
+
+type reserveDraftRequest struct {
+	// RecordID is the volume being edited, or "new".
+	RecordID string `json:"recordId" binding:"required"`
+	// RevisesVersion is the caller's returned or pending version the draft revises; the draft
+	// then shares that submission's slot.
+	RevisesVersion int `json:"revisesVersion"`
+}
+
+type draftResponse struct {
+	// Required is false when the caller needs no reservation to keep a draft.
+	Required  bool       `json:"required"`
+	ID        string     `json:"id,omitempty"`
+	RecordID  string     `json:"recordId,omitempty"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+func toDraftResponse(d *data.DraftReservation) draftResponse {
+	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt}
+}
+
+func setupDraftHandlers(g *gin.Engine, writeRoles gin.HandlerFunc) {
+	g.POST("/volume-drafts", writeRoles, reserveDraft)
+	g.PUT("/volume-drafts/:draftId/renew", writeRoles, renewDraft)
+	g.DELETE("/volume-drafts/:draftId", writeRoles, releaseDraft)
+}
+
+// Reserve a slot for a volume draft.
+//
+//	@Summary		Reserve a volume draft slot
+//	@Description	Required before a submitter's draft is saved. Reserving again for the same record renews it. editor/admin, and gating off, return required=false.
+//	@Tags			volume-drafts
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body		reserveDraftRequest	true	"Record to draft"
+//	@Success		200		{object}	draftResponse
+//	@Failure		400		{object}	apiv.ErrorVO
+//	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		409		{object}	apiv.ErrorVO
+//	@Failure		500		{object}	apiv.ErrorVO
+//	@Failure		503		{object}	apiv.ErrorVO
+//	@Router			/volume-drafts [post]
+func reserveDraft(c *gin.Context) {
+	var req reserveDraftRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		return
+	}
+	pending, ok := createsPending(c)
+	if !ok {
+		return
+	}
+	if !pending {
+		c.JSON(http.StatusOK, draftResponse{})
+		return
+	}
+	ctx, userID := c.Request.Context(), authz.Viewer(c)
+	request := data.DraftRequest{UserID: userID, EntityType: recordTypeVolume, RecordID: req.RecordID, TTL: draftTTL}
+
+	if req.RevisesVersion > 0 {
+		version, err := data.GetVolumeVersion(ctx, req.RecordID, req.RevisesVersion, data.VersionReader{UserID: userID})
+		if err != nil {
+			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+			return
+		}
+		if version == nil || version.SubmittedBy != userID {
+			c.JSON(http.StatusNotFound, apiv.ErrorVO{})
+			return
+		}
+		// A version stored before submission ids existed counts under its own id. The slot is
+		// already held, so no limit applies, even to a user now over a lowered cap.
+		request.SlotID = version.SubmissionID
+		if request.SlotID == "" {
+			request.SlotID = version.ID
+		}
+	} else {
+		if req.RecordID != data.NewRecord {
+			volume, err := data.GetVolume(ctx, req.RecordID)
+			if err != nil {
+				writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+				return
+			}
+			if volume == nil {
+				c.JSON(http.StatusNotFound, apiv.ErrorVO{})
+				return
+			}
+		}
+		limit, err := submissioncap.CapFor(ctx, userID, submissioncap.Volume)
+		if err != nil {
+			writeDataError(c, fmt.Errorf("%w: %w", errCapLookup, err), http.StatusInternalServerError, "cap_lookup_failed")
+			return
+		}
+		// The data layer reads a limit of 0 as unlimited.
+		if limit <= 0 {
+			writeDataError(c, data.ErrSlotLimit, http.StatusBadRequest, "submission_cap_reached")
+			return
+		}
+		request.Limit = limit
+	}
+
+	draft, err := data.ReserveDraft(ctx, request)
+	if err != nil {
+		logging.Logger.Warn("reserveDraft: refused", "userId", userID, "recordId", req.RecordID, "error", err)
+		writeDataError(c, err, http.StatusInternalServerError, "reserve_failed")
+		return
+	}
+	c.JSON(http.StatusOK, toDraftResponse(draft))
+}
+
+// Renew a volume draft slot.
+//
+//	@Summary		Renew a volume draft slot
+//	@Description	Restarts the expiry; call on each save or upload.
+//	@Tags			volume-drafts
+//	@Produce		json
+//	@Param			draftId	path		string	true	"Reservation ID"
+//	@Success		200		{object}	draftResponse
+//	@Failure		409		{object}	apiv.ErrorVO
+//	@Failure		500		{object}	apiv.ErrorVO
+//	@Router			/volume-drafts/{draftId}/renew [put]
+func renewDraft(c *gin.Context) {
+	draft, err := data.RenewDraft(c.Request.Context(), c.Param("draftId"), authz.Viewer(c), draftTTL)
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "renew_failed")
+		return
+	}
+	c.JSON(http.StatusOK, toDraftResponse(draft))
+}
+
+// Release a volume draft slot.
+//
+//	@Summary		Release a volume draft slot
+//	@Description	Call after discarding a draft. Releasing one already gone succeeds.
+//	@Tags			volume-drafts
+//	@Param			draftId	path	string	true	"Reservation ID"
+//	@Success		204
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/volume-drafts/{draftId} [delete]
+func releaseDraft(c *gin.Context) {
+	if err := data.ReleaseDraft(c.Request.Context(), c.Param("draftId"), authz.Viewer(c)); err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "release_failed")
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// liveVolumeDraft returns the caller's live reservation for recordID, or nil if draftID names
+// none, in which case the submission needs a free slot like any other.
+func liveVolumeDraft(ctx context.Context, userID, draftID, recordID string) (*data.DraftReservation, error) {
+	if draftID == "" || os.Getenv(constants.SUBMISSION_GATING) != gatingOn {
+		return nil, nil
+	}
+	draft, err := data.GetLiveDraft(ctx, draftID, userID)
+	if errors.Is(err, data.ErrDraftInvalid) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errCapLookup, err)
+	}
+	if draft.Type != recordTypeVolume || draft.RecordID != recordID {
+		return nil, nil
+	}
+	return draft, nil
+}
+
+// submitVolume runs a submitter's volume submission in the slot of their draft reservation, or in
+// a free slot without one. submit returns the record and version it created, or "" for none.
+func submitVolume(c *gin.Context, draftID, recordID string, submit func(context.Context) (string, int, error)) error {
+	ctx, userID := c.Request.Context(), authz.Viewer(c)
+	draft, err := liveVolumeDraft(ctx, userID, draftID, recordID)
+	if err != nil {
+		return err
+	}
+	if draft == nil {
+		return withSlot(c, recordTypeVolume, func() (string, int, error) { return submit(ctx) })
+	}
+	draftCtx, token, err := data.ContextForDraft(ctx, recordTypeVolume, userID, draft.ID)
+	if errors.Is(err, data.ErrDraftInvalid) {
+		return errDraftBusy
+	}
+	if err != nil {
+		return err
+	}
+	draftCtx, cancel := context.WithTimeout(draftCtx, draftSubmitTimeout)
+	defer cancel()
+
+	created, _, err := submit(draftCtx)
+	if err != nil || created == "" {
+		if uerr := data.UnclaimDraft(context.WithoutCancel(ctx), draft.ID, userID, token); uerr != nil {
+			sentry.CaptureException(uerr)
+		}
+		return err
+	}
+	releaseSubmittedDraft(ctx, draft.ID, userID)
+	return nil
+}
+
+// releaseSubmittedDraft drops a reservation whose submission exists. A failure is only logged:
+// the two share a slot ID, so they count once.
+func releaseSubmittedDraft(ctx context.Context, draftID, userID string) {
+	if err := data.ReleaseDraft(context.WithoutCancel(ctx), draftID, userID); err != nil {
+		logging.Logger.Warn("draft release failed after submit", "draftId", draftID, "error", err)
+		sentry.CaptureException(err)
+	}
+}
+
+// finishedDraft answers a finalize whose draft already has a submission: a crash between the two
+// writes leaves that, and so does a revision draft. It reports whether it wrote a response.
+func finishedDraft(c *gin.Context, draftID, recordID string) (done, submitted bool) {
+	ctx, userID := c.Request.Context(), authz.Viewer(c)
+	draft, err := liveVolumeDraft(ctx, userID, draftID, recordID)
+	var versions []*vo.VolumeVersionVO
+	if err == nil && draft != nil {
+		versions, err = data.ListVolumeVersions(ctx, recordID, data.VersionReader{UserID: userID})
+	}
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return true, false
+	}
+	if draft == nil {
+		return false, false
+	}
+	for _, v := range versions {
+		if v.SubmittedBy != userID || (v.SubmissionID != draft.SlotID && v.ID != draft.SlotID) {
+			continue
+		}
+		switch v.State {
+		case "submitted":
+			releaseSubmittedDraft(ctx, draft.ID, userID)
+			c.JSON(http.StatusAccepted, submittedVersionResponse{Version: v.Version, State: string(v.State), Message: "Change submitted for review"})
+			return true, true
+		case "returned":
+			c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "resubmit_required", Message: "This draft revises a returned submission; resubmit it"})
+			return true, false
+		}
+	}
+	return false, false
+}

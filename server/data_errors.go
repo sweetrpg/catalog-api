@@ -23,6 +23,9 @@ var dataErrors = []struct {
 	{data.ErrStaleReview, http.StatusConflict, "stale_review"},
 	{data.ErrSlotLimit, http.StatusBadRequest, "submission_cap_reached"},
 	{errCapLookup, http.StatusInternalServerError, "cap_lookup_failed"},
+	{data.ErrDraftExists, http.StatusConflict, "draft_exists"},
+	{data.ErrDraftInvalid, http.StatusConflict, "draft_invalid"},
+	{errDraftBusy, http.StatusConflict, "draft_busy"},
 }
 
 // writeDataError writes err's mapped response, or status and code when it has none.

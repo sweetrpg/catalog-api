@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -131,7 +132,14 @@ func finalizeVolumeSession(
 	}
 
 	logging.Logger.Info("finalizeVolumeSession: submitter path", "userId", userID, "volumeId", volumeID)
-	// With gating on, withSlot checks the cap around the write. Off keeps the earlier check.
+	if done, submitted := finishedDraft(c, session.ReservationID, volumeID); done {
+		if submitted {
+			deleteSubmittedSession(c, editSessions, sessionKey)
+		}
+		return
+	}
+
+	// With gating on, submitVolume checks the cap around the write. Off keeps the earlier check.
 	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn && !underPendingCap(c, userID) {
 		return
 	}
@@ -166,9 +174,9 @@ func finalizeVolumeSession(
 	}
 
 	var version *vo.VolumeVersionVO
-	err = withSlot(c, recordTypeVolume, func() (string, int, error) {
+	err = submitVolume(c, session.ReservationID, volumeID, func(ctx context.Context) (string, int, error) {
 		var err error
-		version, err = data.CreateSubmittedVolumeVersionWithStagedAssets(c.Request.Context(), volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
+		version, err = data.CreateSubmittedVolumeVersionWithStagedAssets(ctx, volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
 		if err != nil || version == nil {
 			return "", 0, err
 		}
@@ -186,10 +194,7 @@ func finalizeVolumeSession(
 		return
 	}
 
-	if err := editSessions.Delete(c.Request.Context(), sessionKey, recordTypeVolume); err != nil {
-		logging.Logger.Error("finalizeVolumeSession: session delete failed after submit", "userId", userID, "error", err)
-		sentry.CaptureException(err)
-	}
+	deleteSubmittedSession(c, editSessions, sessionKey)
 
 	logging.Logger.Info("finalizeVolumeSession: exit", "volumeId", volumeID, "userId", userID, "outcome", "submitted", "version", version.Version)
 	c.JSON(http.StatusAccepted, submittedVersionResponse{
@@ -197,6 +202,14 @@ func finalizeVolumeSession(
 		State:   string(version.State),
 		Message: "Change submitted for review",
 	})
+}
+
+// deleteSubmittedSession removes a session whose changes are submitted; a failure is only logged.
+func deleteSubmittedSession(c *gin.Context, editSessions *editsession.Store, sessionKey string) {
+	if err := editSessions.Delete(c.Request.Context(), sessionKey, recordTypeVolume); err != nil {
+		logging.Logger.Error("finalizeVolumeSession: session delete failed after submit", "error", err)
+		sentry.CaptureException(err)
+	}
 }
 
 // fieldsToPatchRequest decodes a session's Fields map into the same shape patchVolumeRequest

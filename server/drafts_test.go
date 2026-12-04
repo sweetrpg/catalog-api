@@ -1,0 +1,136 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/constants"
+	"github.com/sweetrpg/catalog-api/editsession"
+	"github.com/sweetrpg/catalog-data.go/data"
+)
+
+const draftUser = "auth0|test-reviewer"
+
+// draftDeps turns gating on and drops the test user's volume draft before and after.
+func draftDeps(t *testing.T, role string) testDeps {
+	t.Helper()
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
+	deps := newTestDeps(t, []string{role})
+	drop := func() {
+		d, err := data.ReserveDraft(context.Background(), data.DraftRequest{UserID: draftUser, EntityType: "volume", RecordID: data.NewRecord, TTL: time.Minute})
+		if err == nil {
+			_ = data.ReleaseDraft(context.Background(), d.ID, draftUser)
+		}
+	}
+	drop()
+	t.Cleanup(drop)
+	return deps
+}
+
+func reserve(t *testing.T, deps testDeps, recordID string) draftResponse {
+	t.Helper()
+	rec := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": recordID})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reserve status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	var got draftResponse
+	decodeBody(t, rec, &got)
+	return got
+}
+
+func TestReserveRenewReleaseDraft(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Drafted")
+	first := reserve(t, deps, seed.ID)
+	defer func() { _ = data.ReleaseDraft(context.Background(), first.ID, draftUser) }()
+
+	if again := reserve(t, deps, seed.ID); again.ID != first.ID {
+		t.Errorf("second reserve = %q, want %q", again.ID, first.ID)
+	}
+	other := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": data.NewRecord})
+	if other.Code != http.StatusConflict || !strings.Contains(other.Body.String(), "draft_exists") {
+		t.Errorf("other record = %d %s", other.Code, other.Body.String())
+	}
+	if rec := doRequest(t, deps.Router, http.MethodPut, "/volume-drafts/"+first.ID+"/renew", nil); rec.Code != http.StatusOK {
+		t.Errorf("renew = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(t, deps.Router, http.MethodDelete, "/volume-drafts/"+first.ID, nil); rec.Code != http.StatusNoContent {
+		t.Errorf("release = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(t, deps.Router, http.MethodPut, "/volume-drafts/"+first.ID+"/renew", nil); rec.Code != http.StatusConflict {
+		t.Errorf("renew after release = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEditorNeedsNoDraftReservation(t *testing.T) {
+	deps := draftDeps(t, authz.RoleEditor)
+	if got := reserve(t, deps, data.NewRecord); got.Required {
+		t.Errorf("reservation = %+v, want not required", got)
+	}
+}
+
+func TestDraftAtTheCapIsRefusedButItsSubmitIsNot(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Drafted")
+	held, err := data.CountSlots(t.Context(), "volume", draftUser)
+	if err != nil {
+		t.Fatalf("CountSlots() error = %v", err)
+	}
+	// Room for exactly the draft.
+	t.Setenv("SUBMISSION_CAP_DEFAULT", strconv.FormatInt(held+1, 10))
+	draft := reserve(t, deps, seed.ID)
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{
+		RecordID: seed.ID, ReservationID: draft.ID, Fields: map[string]any{"title": "From Draft"},
+	})
+
+	rec := doPost(t, deps.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("finalize = %d %s", rec.Code, rec.Body.String())
+	}
+	if after, _ := data.CountSlots(t.Context(), "volume", draftUser); after != held+1 {
+		t.Errorf("slots = %d, want %d", after, held+1)
+	}
+	full := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": data.NewRecord})
+	if full.Code != http.StatusBadRequest || !strings.Contains(full.Body.String(), "submission_cap_reached") {
+		t.Errorf("reserve at cap = %d %s", full.Code, full.Body.String())
+	}
+}
+
+// A crash after the submission is written leaves the session and reservation behind.
+func TestFinalizeAfterACrashReturnsTheExistingSubmission(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Drafted")
+	draft := reserve(t, deps, seed.ID)
+	ctx, _, err := data.ContextForDraft(t.Context(), "volume", draftUser, draft.ID)
+	if err != nil {
+		t.Fatalf("ContextForDraft() error = %v", err)
+	}
+	volume := *seed
+	volume.Title = "Written Before The Crash"
+	first, err := data.CreateSubmittedVolumeVersionWithStagedAssets(ctx, seed.ID, &volume, draftUser, nil, nil)
+	if err != nil {
+		t.Fatalf("submit error = %v", err)
+	}
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{
+		RecordID: seed.ID, ReservationID: draft.ID, Fields: map[string]any{"title": "Written Before The Crash"},
+	})
+
+	rec := doPost(t, deps.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+
+	var got submittedVersionResponse
+	decodeBody(t, rec, &got)
+	if rec.Code != http.StatusAccepted || got.Version != first.Version {
+		t.Fatalf("finalize = %d %s, want version %d", rec.Code, rec.Body.String(), first.Version)
+	}
+	versions, err := data.ListVolumeVersions(t.Context(), seed.ID, internalReader)
+	if err != nil || len(versions) != 2 {
+		t.Errorf("versions = %d, err = %v, want 2", len(versions), err)
+	}
+}
