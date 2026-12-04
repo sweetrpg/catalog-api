@@ -55,9 +55,6 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectLicenseVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.LicenseVersionVO, error) {
-		return data.RetractLicenseVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.LicenseVersionVO, error) {
 		return data.SetCurrentLicenseVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -69,7 +66,10 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 	},
 	versionState:  func(v *vo.LicenseVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.LicenseVersionVO) int { return v.Version },
-	baseVersion:   func(v *vo.LicenseVersionVO) *int { return v.BaseVersion },
+	versionRef: func(v *vo.LicenseVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.LicenseVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.LicenseVO]{
 		"title": {
 			get: func(v *vo.LicenseVO) string { return v.Title },
@@ -149,6 +149,7 @@ func setupLicenseHandlers(g *gin.Engine, store persistence.CacheStore, ttls cach
 	g.POST("/licenses", writeRoles, createEntityVersion(licenseVersionConfig, store))
 	g.PATCH("/licenses/:id", writeRoles, patchEntityVersion(licenseVersionConfig, store))
 	g.POST("/licenses/:id/versions/:version/retract", writeRoles, retractEntityVersion(licenseVersionConfig))
+	g.POST("/licenses/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(licenseVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/licenses/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(licenseVersionConfig, store))

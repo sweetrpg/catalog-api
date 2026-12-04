@@ -53,9 +53,6 @@ var studioVersionConfig = entityVersionAPIConfig[vo.StudioVO, vo.StudioVersionVO
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectStudioVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.StudioVersionVO, error) {
-		return data.RetractStudioVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.StudioVersionVO, error) {
 		return data.SetCurrentStudioVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -67,7 +64,10 @@ var studioVersionConfig = entityVersionAPIConfig[vo.StudioVO, vo.StudioVersionVO
 	},
 	versionState:  func(v *vo.StudioVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.StudioVersionVO) int { return v.Version },
-	baseVersion:   func(v *vo.StudioVersionVO) *int { return v.BaseVersion },
+	versionRef: func(v *vo.StudioVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.StudioVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.StudioVO]{
 		"name": {
 			get: func(v *vo.StudioVO) string { return v.Name },
@@ -102,6 +102,7 @@ func setupStudioHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	g.POST("/studios", writeRoles, createEntityVersion(studioVersionConfig, store))
 	g.PATCH("/studios/:id", writeRoles, patchEntityVersion(studioVersionConfig, store))
 	g.POST("/studios/:id/versions/:version/retract", writeRoles, retractEntityVersion(studioVersionConfig))
+	g.POST("/studios/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(studioVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/studios/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(studioVersionConfig, store))
