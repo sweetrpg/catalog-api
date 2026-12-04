@@ -41,6 +41,10 @@ definitions:
         type: string
       format:
         type: string
+      licenseIds:
+        items:
+          type: string
+        type: array
       notes:
         type: string
       properties:
@@ -1314,7 +1318,7 @@ paths:
   /vocabularies/{type}:
     get:
       description: Lists every value in the given shared vocabulary (contribution-type,
-        property-name, or format). Format is editor/admin only.
+        property-name, or format). Submitters may read every type but add none.
       parameters:
       - description: Vocabulary type
         in: path
@@ -1328,10 +1332,6 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/server.vocabularyResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/vo.ErrorVO'
         "404":
           description: Not Found
           schema:

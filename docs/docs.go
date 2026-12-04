@@ -971,7 +971,7 @@ const docTemplate = `{
         },
         "/vocabularies/{type}": {
             "get": {
-                "description": "Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Format is editor/admin only.",
+                "description": "Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Submitters may read every type but add none.",
                 "produces": [
                     "application/json"
                 ],
@@ -993,12 +993,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/server.vocabularyResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
@@ -2119,6 +2113,12 @@ const docTemplate = `{
                 },
                 "format": {
                     "type": "string"
+                },
+                "licenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "notes": {
                     "type": "string"
