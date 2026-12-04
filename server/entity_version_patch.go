@@ -47,14 +47,14 @@ type entityVersionAPIConfig[T any, V any] struct {
 	// nothing in this generic flow invalidated it before, so a newly created record (or an
 	// applied/accepted edit) stayed invisible in list/detail responses for the rest of
 	// CACHE_TTLS' window.
-	listPath          string
-	fields            map[string]entityFieldAccessor[T]
-	arrayFields       map[string]entityArrayFieldAccessor[T]
-	get               func(c *gin.Context, id string) (*T, error)
-	create            func(c *gin.Context, entity *T, createdBy string) (*string, error)
-	createPending     func(c *gin.Context, entity *T, submittedBy string) (*string, error)
+	listPath      string
+	fields        map[string]entityFieldAccessor[T]
+	arrayFields   map[string]entityArrayFieldAccessor[T]
+	get           func(c *gin.Context, id string) (*T, error)
+	create        func(c *gin.Context, entity *T, createdBy string) (*string, error)
+	createPending func(c *gin.Context, entity *T, submittedBy string) (*string, error)
 	// setUpdatedBy names the editor; the data layer stores it as the version's submitted_by.
-	setUpdatedBy func(entity *T, userID string)
+	setUpdatedBy      func(entity *T, userID string)
 	createVersion     func(c *gin.Context, id string, entity *T, state catalogmodels.VersionState) (*V, error)
 	listVersions      func(c *gin.Context, id string, reader data.VersionReader) ([]*V, error)
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
