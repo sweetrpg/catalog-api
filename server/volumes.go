@@ -41,6 +41,8 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	// g.GET("/volumes/:id/volumes", cache.CachePage(store, ttl, getVolumeVolumes))
 
 	writeRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor, authz.RoleSubmitter)
+	// Public: clients need it to choose which form flow to show.
+	g.GET("/submission-settings", getSubmissionSettings)
 	setupDraftHandlers(g, writeRoles)
 	g.GET("/my-submissions/decided", writeRoles, listMyDecidedSubmissions)
 	g.POST("/volumes", writeRoles, func(c *gin.Context) {
