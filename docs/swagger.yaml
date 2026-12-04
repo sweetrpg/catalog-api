@@ -101,6 +101,17 @@ definitions:
           a draft.
         type: boolean
     type: object
+  server.listedDraft:
+    properties:
+      expired:
+        type: boolean
+      expiresAt:
+        type: string
+      id:
+        type: string
+      recordId:
+        type: string
+    type: object
   server.patchVolumeRequest:
     properties:
       coverAssetId:
@@ -1317,6 +1328,26 @@ paths:
       tags:
       - vocabularies
   /volume-drafts:
+    get:
+      description: The caller's live draft and those that expired in the last 30 days,
+        latest expiry first. Reading doesn't renew. Delete an expired one to dismiss
+        it.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server.listedDraft'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List own volume drafts
+      tags:
+      - volume-drafts
     post:
       consumes:
       - application/json

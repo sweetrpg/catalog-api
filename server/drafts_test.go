@@ -201,3 +201,29 @@ func TestDraftOfAClosedSubmissionDoesNotPassTheCap(t *testing.T) {
 		t.Errorf("slots = %d, want %d", after, held)
 	}
 }
+
+func TestDraftTTLIsConfigurable(t *testing.T) {
+	for value, days := range map[string]int{"": 30, "7": 7, "0": 30, "x": 30} {
+		t.Setenv(constants.DRAFT_TTL_DAYS, value)
+		if got := draftTTL(); got != time.Duration(days)*24*time.Hour {
+			t.Errorf("draftTTL(%q) = %v, want %d days", value, got, days)
+		}
+	}
+}
+
+func TestListOwnDrafts(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	draft := reserve(t, deps, data.NewRecord)
+	t.Cleanup(func() { _ = data.ReleaseDraft(context.Background(), draft.ID, draftUser) })
+
+	rec := doRequest(t, deps.Router, http.MethodGet, "/volume-drafts", nil)
+
+	var got []listedDraft
+	decodeBody(t, rec, &got)
+	if rec.Code != http.StatusOK || len(got) == 0 || got[0].ID != draft.ID || got[0].Expired {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "laim") {
+		t.Errorf("claim fields leaked: %s", rec.Body.String())
+	}
+}

@@ -1009,6 +1009,33 @@ const docTemplate = `{
             }
         },
         "/volume-drafts": {
+            "get": {
+                "description": "The caller's live draft and those that expired in the last 30 days, latest expiry first. Reading doesn't renew. Delete an expired one to dismiss it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volume-drafts"
+                ],
+                "summary": "List own volume drafts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/server.listedDraft"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Required before a submitter's draft is saved. Reserving again for the same record renews it. editor/admin, and gating off, return required=false.",
                 "consumes": [
@@ -2071,6 +2098,23 @@ const docTemplate = `{
                 "required": {
                     "description": "Required is false when the caller needs no reservation to keep a draft.",
                     "type": "boolean"
+                }
+            }
+        },
+        "server.listedDraft": {
+            "type": "object",
+            "properties": {
+                "expired": {
+                    "type": "boolean"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "recordId": {
+                    "type": "string"
                 }
             }
         },
