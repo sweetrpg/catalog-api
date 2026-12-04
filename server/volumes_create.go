@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,6 +33,8 @@ type createVolumeRequest struct {
 	SystemIDs      []string          `json:"systemIds"`
 	CoverAssetId   string            `json:"coverAssetId"`
 	SampleAssetIds []string          `json:"sampleAssetIds"`
+	// ReservationID is the submitter's "new" draft reservation, whose slot the volume takes.
+	ReservationID string `json:"reservationId"`
 }
 
 // Create a volume.
@@ -109,8 +112,8 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 		if req.CoverAssetId != "" {
 			cover = &req.CoverAssetId
 		}
-		err = withSlot(c, recordTypeVolume, func() (string, int, error) {
-			created, err := data.AddPendingVolume(c.Request.Context(), &newVolume, subject, cover, req.SampleAssetIds)
+		err = submitVolume(c, req.ReservationID, data.NewRecord, func(ctx context.Context) (string, int, error) {
+			created, err := data.AddPendingVolume(ctx, &newVolume, subject, cover, req.SampleAssetIds)
 			if err != nil || created == nil {
 				return "", 0, err
 			}

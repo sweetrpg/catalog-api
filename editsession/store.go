@@ -27,6 +27,8 @@ type Session struct {
 	SampleAssetIds     []string       `json:"sampleAssetIds,omitempty"`
 	CreatedAt          time.Time      `json:"createdAt"`
 	UpdatedAt          time.Time      `json:"updatedAt"`
+	// ReservationID is the draft slot reservation catalog-web made for this session.
+	ReservationID string `json:"reservationId,omitempty"`
 }
 
 // Key returns the Redis key for a user's in-flight session on a given record type.

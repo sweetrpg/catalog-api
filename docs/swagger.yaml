@@ -47,6 +47,10 @@ definitions:
         items:
           type: string
         type: array
+      reservationId:
+        description: ReservationID is the submitter's "new" draft reservation, whose
+          slot the volume takes.
+        type: string
       sampleAssetIds:
         items:
           type: string
@@ -72,6 +76,19 @@ definitions:
         type: string
       personId:
         type: string
+    type: object
+  server.draftResponse:
+    properties:
+      expiresAt:
+        type: string
+      id:
+        type: string
+      recordId:
+        type: string
+      required:
+        description: Required is false when the caller needs no reservation to keep
+          a draft.
+        type: boolean
     type: object
   server.patchVolumeRequest:
     properties:
@@ -162,6 +179,19 @@ definitions:
     properties:
       note:
         type: string
+    type: object
+  server.reserveDraftRequest:
+    properties:
+      recordId:
+        description: RecordID is the volume being edited, or "new".
+        type: string
+      revisesVersion:
+        description: |-
+          RevisesVersion is the caller's returned or pending version the draft revises; the draft
+          then shares that submission's slot.
+        type: integer
+    required:
+    - recordId
     type: object
   server.reviewVersionResponse:
     properties:
@@ -1252,6 +1282,95 @@ paths:
       summary: Add a value to a vocabulary
       tags:
       - vocabularies
+  /volume-drafts:
+    post:
+      consumes:
+      - application/json
+      description: Required before a submitter's draft is saved. Reserving again for
+        the same record renews it. editor/admin, and gating off, return required=false.
+      parameters:
+      - description: Record to draft
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.reserveDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.draftResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reserve a volume draft slot
+      tags:
+      - volume-drafts
+  /volume-drafts/{draftId}:
+    delete:
+      description: Call after discarding a draft. Releasing one already gone succeeds.
+      parameters:
+      - description: Reservation ID
+        in: path
+        name: draftId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Release a volume draft slot
+      tags:
+      - volume-drafts
+  /volume-drafts/{draftId}/renew:
+    put:
+      description: Restarts the expiry; call on each save or upload.
+      parameters:
+      - description: Reservation ID
+        in: path
+        name: draftId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.draftResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Renew a volume draft slot
+      tags:
+      - volume-drafts
   /volumes:
     get:
       description: Lists the volumes in the database.

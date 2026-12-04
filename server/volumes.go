@@ -41,6 +41,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	// g.GET("/volumes/:id/volumes", cache.CachePage(store, ttl, getVolumeVolumes))
 
 	writeRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor, authz.RoleSubmitter)
+	setupDraftHandlers(g, writeRoles)
 	g.POST("/volumes", writeRoles, func(c *gin.Context) {
 		createVolume(c, store)
 	})
