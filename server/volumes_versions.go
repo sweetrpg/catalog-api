@@ -289,7 +289,7 @@ func rejectVolumeVersion(c *gin.Context) {
 	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(state)})
 }
 
-// Retract a pending submitted version.
+// Retract a pending or returned submitted version.
 //
 //	@Summary		Retract a submitted volume version
 //	@Description	submitter only, and only their own submissions.
@@ -303,28 +303,7 @@ func rejectVolumeVersion(c *gin.Context) {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/retract [post]
 func retractVolumeVersion(c *gin.Context) {
-	id := c.Param("id")
-	version, ok := versionParam(c)
-	if !ok {
-		return
-	}
-	logging.Logger.Debug("retractVolumeVersion: enter", "id", id, "version", version)
-
-	retracted, err := data.RetractVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c))
-	if errors.Is(err, data.ErrVersionNotFound) {
-		logging.Logger.Debug("retractVolumeVersion: exit", "id", id, "version", version, "outcome", "not_found")
-		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
-		return
-	}
-	if err != nil {
-		logging.Logger.Error("retractVolumeVersion: retract failed", "id", id, "version", version, "error", err)
-		sentry.CaptureException(err)
-		writeDataError(c, err, http.StatusBadRequest, "retract_failed")
-		return
-	}
-	logging.Logger.Info("retractVolumeVersion: exit", "id", id, "version", version, "outcome", "ok")
-
-	c.JSON(http.StatusOK, reviewVersionResponse{Version: retracted.Version, State: string(retracted.State)})
+	withdrawSubmission(c, recordTypeVolume)
 }
 
 // pullBackVersionResponse is the response for a successful pull-back.

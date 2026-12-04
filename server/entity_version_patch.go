@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -60,7 +59,6 @@ type entityVersionAPIConfig[T any, V any] struct {
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
 	acceptVersion     func(c *gin.Context, id string, version int, selectedFields []string, reviewedBy string, reviewNote *string) (*V, []string, error)
 	rejectVersion     func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error
-	retractVersion    func(c *gin.Context, id string, version int, submitterID string) (*V, error)
 	setCurrentVersion func(c *gin.Context, id string, version int) (*V, error)
 	softDelete        func(c *gin.Context, id string, deletedBy string) error
 	restore           func(c *gin.Context, id string) error
@@ -209,40 +207,11 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		// Bound to json.RawMessage rather than *string so a field can be either a string
 		// (cfg.fields) or an array (cfg.arrayFields, e.g. license tags) - each raw value is
 		// unmarshaled against whichever map recognizes its key below.
-		var req map[string]json.RawMessage
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		stringValues, arrayValues, ok := bindPatchFields(c, cfg)
+		if !ok {
 			return
 		}
-
-		stringValues := make(map[string]string, len(req))
-		arrayValues := make(map[string][]string, len(req))
-		hasKnownField := false
-		for field, raw := range req {
-			if len(raw) == 0 || string(raw) == "null" {
-				continue
-			}
-			if _, known := cfg.fields[field]; known {
-				var s string
-				if err := json.Unmarshal(raw, &s); err != nil {
-					c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
-					return
-				}
-				stringValues[field] = s
-				hasKnownField = true
-				continue
-			}
-			if _, known := cfg.arrayFields[field]; known {
-				var a []string
-				if err := json.Unmarshal(raw, &a); err != nil {
-					c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
-					return
-				}
-				arrayValues[field] = a
-				hasKnownField = true
-			}
-		}
-		if !hasKnownField {
+		if len(stringValues)+len(arrayValues) == 0 {
 			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "no recognized fields to change"})
 			return
 		}
@@ -526,26 +495,10 @@ func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Han
 	}
 }
 
-// retractEntityVersion lets the original submitter withdraw their own pending submission.
+// retractEntityVersion lets the original submitter withdraw their submitted or returned version.
 func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := c.Param("id")
-		version, ok := entityVersionParam(c)
-		if !ok {
-			return
-		}
-		retracted, err := cfg.retractVersion(c, id, version, authz.Viewer(c))
-		logging.Logger.Debug("retractEntityVersion: enter", "recordType", cfg.recordType, "id", id, "version", version)
-		if errors.Is(err, data.ErrVersionNotFound) {
-			c.JSON(http.StatusNotFound, apiv.ErrorVO{})
-			return
-		}
-		if err != nil {
-			sentry.CaptureException(err)
-			writeDataError(c, err, http.StatusBadRequest, "retract_failed")
-			return
-		}
-		c.JSON(http.StatusOK, reviewVersionResponse{Version: cfg.versionNumber(retracted), State: cfg.versionState(retracted)})
+		withdrawSubmission(c, cfg.recordType)
 	}
 }
 
@@ -570,4 +523,39 @@ func setCurrentEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 		publishCurrentEntity(c, cfg, id, "updated", cfg.versionNumber(result))
 		c.JSON(http.StatusOK, result)
 	}
+}
+
+// bindPatchFields reads the body's recognized fields. It writes the response when ok is false.
+func bindPatchFields[T any, V any](c *gin.Context, cfg entityVersionAPIConfig[T, V]) (map[string]string, map[string][]string, bool) {
+	var req map[string]json.RawMessage
+	if err := c.ShouldBindJSON(&req); err != nil && err.Error() != "EOF" {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		return nil, nil, false
+	}
+
+	stringValues := make(map[string]string, len(req))
+	arrayValues := make(map[string][]string, len(req))
+	for field, raw := range req {
+		if len(raw) == 0 || string(raw) == "null" {
+			continue
+		}
+		if _, known := cfg.fields[field]; known {
+			var s string
+			if err := json.Unmarshal(raw, &s); err != nil {
+				c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
+				return nil, nil, false
+			}
+			stringValues[field] = s
+			continue
+		}
+		if _, known := cfg.arrayFields[field]; known {
+			var a []string
+			if err := json.Unmarshal(raw, &a); err != nil {
+				c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
+				return nil, nil, false
+			}
+			arrayValues[field] = a
+		}
+	}
+	return stringValues, arrayValues, true
 }

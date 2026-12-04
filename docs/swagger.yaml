@@ -1919,6 +1919,44 @@ paths:
       summary: Reject a submitted volume version
       tags:
       - volumes
+  /volumes/{id}/versions/{version}/resubmit:
+    post:
+      description: Owner only. Applies the caller's edit session for this volume,
+        if any, then ends it and releases its draft reservation. Keeps the submission's
+        slot.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Returned version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned volume submission
+      tags:
+      - volumes
   /volumes/{id}/versions/{version}/retract:
     post:
       description: submitter only, and only their own submissions.

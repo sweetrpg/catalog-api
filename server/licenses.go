@@ -55,9 +55,6 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectLicenseVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.LicenseVersionVO, error) {
-		return data.RetractLicenseVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.LicenseVersionVO, error) {
 		return data.SetCurrentLicenseVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -149,6 +146,7 @@ func setupLicenseHandlers(g *gin.Engine, store persistence.CacheStore, ttls cach
 	g.POST("/licenses", writeRoles, createEntityVersion(licenseVersionConfig, store))
 	g.PATCH("/licenses/:id", writeRoles, patchEntityVersion(licenseVersionConfig, store))
 	g.POST("/licenses/:id/versions/:version/retract", writeRoles, retractEntityVersion(licenseVersionConfig))
+	g.POST("/licenses/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(licenseVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/licenses/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(licenseVersionConfig, store))

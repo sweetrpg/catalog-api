@@ -53,9 +53,6 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectPersonVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.PersonVersionVO, error) {
-		return data.RetractPersonVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.PersonVersionVO, error) {
 		return data.SetCurrentPersonVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -96,6 +93,7 @@ func setupPersonHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	g.POST("/persons", writeRoles, createEntityVersion(personVersionConfig, store))
 	g.PATCH("/persons/:id", writeRoles, patchEntityVersion(personVersionConfig, store))
 	g.POST("/persons/:id/versions/:version/retract", writeRoles, retractEntityVersion(personVersionConfig))
+	g.POST("/persons/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(personVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/persons/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(personVersionConfig, store))
