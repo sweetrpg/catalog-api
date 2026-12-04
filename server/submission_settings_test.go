@@ -29,7 +29,11 @@ func TestTurningGatingOffKeepsOpenSubmissionsReviewable(t *testing.T) {
 	var ids []string
 	for range 2 {
 		var created pendingCreateResponse
-		decodeBody(t, doPost(t, submitter, "/publishers", map[string]any{"name": "Open"}), &created)
+		rec := doPost(t, submitter, "/publishers", map[string]any{"name": "Open"})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+		}
+		decodeBody(t, rec, &created)
 		ids = append(ids, created.ID)
 	}
 
