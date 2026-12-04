@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -20,10 +21,19 @@ import (
 )
 
 const (
-	draftTTL = 30 * 24 * time.Hour
+	defaultDraftTTLDays = 30
 	// draftSubmitTimeout must stay well under the data layer's two minute claim lease.
 	draftSubmitTimeout = 20 * time.Second
 )
+
+// draftTTL is how long an idle draft lasts: DRAFT_TTL_DAYS if a positive integer, else 30 days.
+func draftTTL() time.Duration {
+	days, err := strconv.Atoi(os.Getenv(constants.DRAFT_TTL_DAYS))
+	if err != nil || days <= 0 {
+		days = defaultDraftTTLDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
 
 // errDraftBusy means another request is submitting this draft, or already did.
 var errDraftBusy = errors.New("this draft is being submitted or was already submitted")
@@ -49,6 +59,7 @@ func toDraftResponse(d *data.DraftReservation) draftResponse {
 }
 
 func setupDraftHandlers(g *gin.Engine, writeRoles gin.HandlerFunc) {
+	g.GET("/volume-drafts", writeRoles, listDrafts)
 	g.POST("/volume-drafts", writeRoles, reserveDraft)
 	g.PUT("/volume-drafts/:draftId/renew", writeRoles, renewDraft)
 	g.DELETE("/volume-drafts/:draftId", writeRoles, releaseDraft)
@@ -84,7 +95,7 @@ func reserveDraft(c *gin.Context) {
 		return
 	}
 	ctx, userID := c.Request.Context(), authz.Viewer(c)
-	request := data.DraftRequest{UserID: userID, EntityType: recordTypeVolume, RecordID: req.RecordID, TTL: draftTTL}
+	request := data.DraftRequest{UserID: userID, EntityType: recordTypeVolume, RecordID: req.RecordID, TTL: draftTTL()}
 
 	if req.RevisesVersion > 0 {
 		version, err := data.GetVolumeVersion(ctx, req.RecordID, req.RevisesVersion, data.VersionReader{UserID: userID})
@@ -136,6 +147,37 @@ func reserveDraft(c *gin.Context) {
 	c.JSON(http.StatusOK, toDraftResponse(draft))
 }
 
+type listedDraft struct {
+	ID        string    `json:"id"`
+	RecordID  string    `json:"recordId"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Expired   bool      `json:"expired"`
+}
+
+// List the caller's volume drafts.
+//
+//	@Summary		List own volume drafts
+//	@Description	The caller's live draft and those that expired in the last 30 days, latest expiry first. Reading doesn't renew. Delete an expired one to dismiss it.
+//	@Tags			volume-drafts
+//	@Produce		json
+//	@Success		200	{array}		listedDraft
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/volume-drafts [get]
+func listDrafts(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	drafts, err := data.ListUserDrafts(c.Request.Context(), recordTypeVolume, authz.Viewer(c))
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
+	// Mapped field by field: the reservation carries its claim token.
+	out := make([]listedDraft, len(drafts))
+	for i, d := range drafts {
+		out[i] = listedDraft{ID: d.ID, RecordID: d.RecordID, ExpiresAt: d.ExpiresAt, Expired: !d.ExpiresAt.After(time.Now())}
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // Renew a volume draft slot.
 //
 //	@Summary		Renew a volume draft slot
@@ -148,7 +190,7 @@ func reserveDraft(c *gin.Context) {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volume-drafts/{draftId}/renew [put]
 func renewDraft(c *gin.Context) {
-	draft, err := data.RenewDraft(c.Request.Context(), c.Param("draftId"), authz.Viewer(c), draftTTL)
+	draft, err := data.RenewDraft(c.Request.Context(), c.Param("draftId"), authz.Viewer(c), draftTTL())
 	if err != nil {
 		writeDataError(c, err, http.StatusInternalServerError, "renew_failed")
 		return
