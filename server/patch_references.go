@@ -13,7 +13,9 @@ import (
 
 var personReference = referenceKindOf("person", data.GetPerson, data.ListPersonVersions,
 	func(r *vo.PersonVO) *time.Time { return r.DeletedAt },
-	func(v *vo.PersonVersionVO) (string, string, *int) { return v.SubmittedBy, string(v.State), v.BaseVersion })
+	func(v *vo.PersonVersionVO) (string, string, *int) {
+		return v.SubmittedBy, string(v.State), v.BaseVersion
+	})
 
 // addedIDs are the requested ids the volume doesn't already link. Existing links aren't
 // rechecked, so a volume that links a since-deleted record stays editable.
