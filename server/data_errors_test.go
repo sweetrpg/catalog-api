@@ -38,11 +38,3 @@ func TestWriteDataError(t *testing.T) {
 		})
 	}
 }
-
-func TestUnreferencedKeepsPublishedImages(t *testing.T) {
-	p := newPromotion("v1", "u", []string{"u-1", "u-2"})
-	got := unreferenced(p.files, "v1", []string{"v1-0"})
-	if len(got) != 1 || got[0].toID != "v1-1" {
-		t.Errorf("unreferenced = %+v, want only v1-1", got)
-	}
-}

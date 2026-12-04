@@ -197,9 +197,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: accept failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		if errors.Is(err, data.ErrConcurrentAccept) {
-			discardPromoted(c.Request.Context(), assetsClient, authz.Token(c), id, staged)
-		}
+		// Copies are left in place even on ErrConcurrentAccept: live ids are shared, and the
+		// winner may not have moved the pointer yet, so any delete could lose its image.
 		writeDataError(c, err, http.StatusBadRequest, "accept_failed")
 		return
 	}

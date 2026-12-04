@@ -3,13 +3,11 @@ package server
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/sweetrpg/catalog-api/assets"
-	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/common.go/logging"
 )
 
@@ -95,37 +93,4 @@ func (p promotion) deleteStaged(ctx context.Context, client *assets.Client, toke
 			sentry.CaptureException(err)
 		}
 	}
-}
-
-// discardPromoted deletes the live copies of an accept that lost the pointer race, except those
-// the current version references: the live id is shared, so that file is the published one now,
-// and deleting it would lose the image. If the current volume can't be read, nothing is deleted.
-func discardPromoted(ctx context.Context, client *assets.Client, token, volumeID string, p promotion) {
-	if len(p.files) == 0 {
-		return
-	}
-	ctx = context.WithoutCancel(ctx)
-	current, err := data.GetVolume(ctx, volumeID)
-	if err != nil || current == nil {
-		logging.Logger.Warn("promotion: current volume unreadable, copies kept", "id", volumeID, "error", err)
-		return
-	}
-	for _, f := range unreferenced(p.files, current.CoverAssetId, current.SampleAssetIds) {
-		if err := client.Delete(ctx, token, f.toKind, f.toID); err != nil {
-			logging.Logger.Warn("promotion: copy delete failed", "toKind", f.toKind, "toId", f.toID, "error", err)
-			sentry.CaptureException(err)
-		}
-	}
-}
-
-// unreferenced is the promoted files whose live id the current volume doesn't use.
-func unreferenced(files []promotedFile, coverID string, sampleIDs []string) []promotedFile {
-	var out []promotedFile
-	for _, f := range files {
-		if (f.toKind == "cover" && f.toID == coverID) || (f.toKind == "sample" && slices.Contains(sampleIDs, f.toID)) {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
 }
