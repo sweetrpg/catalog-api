@@ -134,3 +134,70 @@ func TestFinalizeAfterACrashReturnsTheExistingSubmission(t *testing.T) {
 		t.Errorf("versions = %d, err = %v, want 2", len(versions), err)
 	}
 }
+
+// revisionDraft submits a change to a volume, then reserves a draft revising it.
+func revisionDraft(t *testing.T, deps testDeps, volumeID string) (int, draftResponse) {
+	t.Helper()
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{RecordID: volumeID, Fields: map[string]any{"title": "First"}})
+	if rec := doPost(t, deps.Router, "/volumes/"+volumeID+"/finalize-session", nil); rec.Code != http.StatusAccepted {
+		t.Fatalf("finalize = %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": volumeID, "revisesVersion": 2})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reserve revision = %d %s", rec.Code, rec.Body.String())
+	}
+	var draft draftResponse
+	decodeBody(t, rec, &draft)
+	t.Cleanup(func() { _ = data.ReleaseDraft(context.Background(), draft.ID, draftUser) })
+	return 2, draft
+}
+
+func TestFinalizeOfARevisionDraftKeepsEditsWhileTheSubmissionIsPending(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Drafted")
+	_, draft := revisionDraft(t, deps, seed.ID)
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{
+		RecordID: seed.ID, ReservationID: draft.ID, Fields: map[string]any{"title": "Second"},
+	})
+
+	for range 2 {
+		rec := doPost(t, deps.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "submission_pending") {
+			t.Fatalf("finalize = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if _, err := data.GetLiveDraft(t.Context(), draft.ID, draftUser); err != nil {
+		t.Errorf("draft was dropped: %v", err)
+	}
+}
+
+func TestDraftOfAClosedSubmissionDoesNotPassTheCap(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed, other := seedVolume(t, "Drafted"), seedVolume(t, "Other")
+	version, draft := revisionDraft(t, deps, seed.ID)
+	held, err := data.CountSlots(t.Context(), "volume", draftUser)
+	if err != nil {
+		t.Fatalf("CountSlots() error = %v", err)
+	}
+	t.Setenv("SUBMISSION_CAP_DEFAULT", strconv.FormatInt(held, 10))
+	if _, err := data.RetractVolumeVersion(t.Context(), seed.ID, version, draftUser); err != nil {
+		t.Fatalf("retract error = %v", err)
+	}
+	// The freed slot goes to another submission.
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{RecordID: other.ID, Fields: map[string]any{"title": "Filler"}})
+	if rec := doPost(t, deps.Router, "/volumes/"+other.ID+"/finalize-session", nil); rec.Code != http.StatusAccepted {
+		t.Fatalf("filler = %d %s", rec.Code, rec.Body.String())
+	}
+	seedEditSession(t, deps, draftUser, "volume", editsession.Session{
+		RecordID: seed.ID, ReservationID: draft.ID, Fields: map[string]any{"title": "Extra"},
+	})
+
+	rec := doPost(t, deps.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "submission_cap_reached") {
+		t.Fatalf("finalize = %d %s", rec.Code, rec.Body.String())
+	}
+	if after, _ := data.CountSlots(t.Context(), "volume", draftUser); after != held {
+		t.Errorf("slots = %d, want %d", after, held)
+	}
+}

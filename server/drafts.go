@@ -203,6 +203,12 @@ func submitVolume(c *gin.Context, draftID, recordID string, submit func(context.
 	if draft == nil {
 		return withSlot(c, recordTypeVolume, func() (string, int, error) { return submit(ctx) })
 	}
+	// A draft normally holds its slot already. One whose submission has since closed doesn't,
+	// and the data layer still hands its slot out, so the count taken here decides.
+	before, err := data.CountSlots(ctx, recordTypeVolume, userID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errCapLookup, err)
+	}
 	draftCtx, token, err := data.ContextForDraft(ctx, recordTypeVolume, userID, draft.ID)
 	if errors.Is(err, data.ErrDraftInvalid) {
 		return errDraftBusy
@@ -213,7 +219,10 @@ func submitVolume(c *gin.Context, draftID, recordID string, submit func(context.
 	draftCtx, cancel := context.WithTimeout(draftCtx, draftSubmitTimeout)
 	defer cancel()
 
-	created, _, err := submit(draftCtx)
+	created, version, err := submit(draftCtx)
+	if err == nil && created != "" {
+		err = refuseNewSlotOverCap(ctx, userID, created, version, before)
+	}
 	if err != nil || created == "" {
 		if uerr := data.UnclaimDraft(context.WithoutCancel(ctx), draft.ID, userID, token); uerr != nil {
 			sentry.CaptureException(uerr)
@@ -222,6 +231,32 @@ func submitVolume(c *gin.Context, draftID, recordID string, submit func(context.
 	}
 	releaseSubmittedDraft(ctx, draft.ID, userID)
 	return nil
+}
+
+// refuseNewSlotOverCap withdraws a draft's submission if it added a slot and the user is now
+// over their cap. A submission that took its draft's slot adds none, so it stands even for a user
+// over a lowered cap.
+func refuseNewSlotOverCap(ctx context.Context, userID, recordID string, version int, before int64) error {
+	after, err := data.CountSlots(ctx, recordTypeVolume, userID)
+	if err == nil && after <= before {
+		return nil
+	}
+	var limit int
+	if err == nil {
+		limit, err = submissioncap.CapFor(ctx, userID, submissioncap.Volume)
+	}
+	switch {
+	case err != nil:
+		err = fmt.Errorf("%w: %w", errCapLookup, err)
+	case after > int64(limit):
+		err = fmt.Errorf("%s: %w", recordTypeVolume, data.ErrSlotLimit)
+	default:
+		return nil
+	}
+	if werr := data.WithdrawSubmission(context.WithoutCancel(ctx), recordTypeVolume, recordID, version, userID); werr != nil {
+		sentry.CaptureException(werr)
+	}
+	return err
 }
 
 // releaseSubmittedDraft drops a reservation whose submission exists. A failure is only logged:
@@ -233,8 +268,9 @@ func releaseSubmittedDraft(ctx context.Context, draftID, userID string) {
 	}
 }
 
-// finishedDraft answers a finalize whose draft already has a submission: a crash between the two
-// writes leaves that, and so does a revision draft. It reports whether it wrote a response.
+// finishedDraft answers a finalize whose draft already has an open submission. A crash between
+// the submission and the release leaves the draft claimed; an unclaimed draft sharing a slot is
+// revising that submission, so its edits aren't submitted yet and it and the session are kept. It reports whether it wrote a response.
 func finishedDraft(c *gin.Context, draftID, recordID string) (done, submitted bool) {
 	ctx, userID := c.Request.Context(), authz.Viewer(c)
 	draft, err := liveVolumeDraft(ctx, userID, draftID, recordID)
@@ -255,6 +291,10 @@ func finishedDraft(c *gin.Context, draftID, recordID string) (done, submitted bo
 		}
 		switch v.State {
 		case "submitted":
+			if draft.ClaimedAt == nil {
+				c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "submission_pending", Message: "This draft revises a submission still under review; pull it back before resubmitting"})
+				return true, false
+			}
 			releaseSubmittedDraft(ctx, draft.ID, userID)
 			c.JSON(http.StatusAccepted, submittedVersionResponse{Version: v.Version, State: string(v.State), Message: "Change submitted for review"})
 			return true, true
