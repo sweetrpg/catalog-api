@@ -34,12 +34,11 @@ type addVocabularyRequest struct {
 // List a vocabulary's values.
 //
 //	@Summary		List a vocabulary's values
-//	@Description	Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Format is editor/admin only.
+//	@Description	Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Submitters may read every type but add none.
 //	@Tags			vocabularies
 //	@Produce		json
 //	@Param			type	path		string	true	"Vocabulary type"
 //	@Success		200		{object}	vocabularyResponse
-//	@Failure		403		{object}	apiv.ErrorVO
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Router			/vocabularies/{type} [get]
 func listVocabulary(c *gin.Context) {
@@ -47,16 +46,6 @@ func listVocabulary(c *gin.Context) {
 	if !vocabularies.IsValidType(vocabType) {
 		c.JSON(http.StatusNotFound, apiv.ErrorVO{Error: "unknown_vocabulary", Message: "Unrecognized vocabulary type"})
 		return
-	}
-
-	// format goes further than the other vocabulary types: the whole field is editor/admin
-	// only, not just growing it (see volume-format-selector's spec).
-	if vocabType == vocabularies.TypeFormat {
-		roles := authz.Roles(c)
-		if !authz.HasRole(roles, authz.RoleAdmin) && !authz.HasRole(roles, authz.RoleEditor) {
-			c.JSON(http.StatusForbidden, apiv.ErrorVO{Error: "forbidden", Message: "Caller does not have a qualifying role"})
-			return
-		}
 	}
 
 	values, err := vocabularies.List(c.Request.Context(), vocabType)

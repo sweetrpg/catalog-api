@@ -31,6 +31,7 @@ type createVolumeRequest struct {
 	PublisherIDs   []string          `json:"publisherIds"`
 	StudioIDs      []string          `json:"studioIds"`
 	SystemIDs      []string          `json:"systemIds"`
+	LicenseIDs     []string          `json:"licenseIds"`
 	CoverAssetId   string            `json:"coverAssetId"`
 	SampleAssetIds []string          `json:"sampleAssetIds"`
 	// ReservationID is the submitter's "new" draft reservation, whose slot the volume takes.
@@ -82,6 +83,14 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	}
 
 	subject := authz.Viewer(c)
+	owner := ""
+	if pending {
+		owner = subject
+	}
+	if err := checkCreate(c.Request.Context(), req, owner); err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
 	newVolume := vo.VolumeVO{
 		Title:          req.Title,
 		Description:    req.Description,
@@ -97,6 +106,9 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	}
 	for _, id := range req.StudioIDs {
 		newVolume.Studios = append(newVolume.Studios, &vo.StudioVO{ID: id})
+	}
+	for _, id := range req.LicenseIDs {
+		newVolume.Licenses = append(newVolume.Licenses, &vo.LicenseVO{ID: id})
 	}
 	for _, id := range req.SystemIDs {
 		newVolume.Systems = append(newVolume.Systems, &vo.SystemVO{ID: id})

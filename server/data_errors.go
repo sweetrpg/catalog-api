@@ -23,6 +23,8 @@ var dataErrors = []struct {
 	{data.ErrStaleReview, http.StatusConflict, "stale_review"},
 	{data.ErrSlotLimit, http.StatusBadRequest, "submission_cap_reached"},
 	{errCapLookup, http.StatusInternalServerError, "cap_lookup_failed"},
+	{errBadReference, http.StatusBadRequest, "unknown_reference"},
+	{errBadValue, http.StatusBadRequest, "unknown_vocabulary_value"},
 	{data.ErrDraftExists, http.StatusConflict, "draft_exists"},
 	{data.ErrDraftInvalid, http.StatusConflict, "draft_invalid"},
 	{errDraftBusy, http.StatusConflict, "draft_busy"},
