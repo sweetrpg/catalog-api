@@ -22,6 +22,8 @@ type acceptVersionRequest struct {
 	// Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
 	// key omitted entirely) means accept every changed field.
 	Fields *[]string `json:"fields"`
+	// Vetoes are removals to refuse on a volume edit; the items stay.
+	Vetoes removalVetoes `json:"vetoes"`
 }
 
 type rejectVersionRequest struct {
@@ -32,6 +34,8 @@ type reviewVersionResponse struct {
 	Version   int      `json:"version"`
 	State     string   `json:"state"`
 	Conflicts []string `json:"conflicts,omitempty"`
+	// Kept lists the vetoed removals still on the published volume.
+	Kept *removalVetoes `json:"kept,omitempty"`
 }
 
 // versionParam parses the :version path parameter, writing a 400 response and returning ok=false
@@ -164,6 +168,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 
+	if err := req.Vetoes.check(submitted); err != nil {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_veto", Message: err.Error()})
+		return
+	}
+
 	// Staged edit-session assets ride along with the submission as a whole rather than being a
 	// selectable field - see design.md's "Staged edit-session assets ride on the submitted
 	// version as separate staged fields". Moving them here keeps AcceptVolumeVersion Mongo-only.
@@ -193,7 +202,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 
-	accepted, conflicts, err := data.AcceptVolumeVersion(c.Request.Context(), id, version, selectedFields, authz.Viewer(c), nil, staged.coverID, staged.sampleIDs)
+	accepted, conflicts, err := acceptWithVetoes(c.Request.Context(), id, version, selectedFields, authz.Viewer(c), staged, req.Vetoes)
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: accept failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
@@ -222,6 +231,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		Version:   accepted.Version,
 		State:     string(accepted.State),
 		Conflicts: conflicts,
+		Kept:      req.Vetoes.kept(accepted),
 	})
 }
 

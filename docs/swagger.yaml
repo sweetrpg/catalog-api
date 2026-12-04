@@ -8,6 +8,10 @@ definitions:
         items:
           type: string
         type: array
+      vetoes:
+        allOf:
+        - $ref: '#/definitions/server.removalVetoes'
+        description: Vetoes are removals to refuse on a volume edit; the items stay.
     type: object
   server.addVocabularyRequest:
     properties:
@@ -68,6 +72,13 @@ definitions:
           type: string
         type: array
       title:
+        type: string
+    type: object
+  server.creditEntry:
+    properties:
+      personId:
+        type: string
+      role:
         type: string
     type: object
   server.creditRequest:
@@ -180,6 +191,25 @@ definitions:
       note:
         type: string
     type: object
+  server.removalVetoes:
+    properties:
+      removedCredits:
+        items:
+          $ref: '#/definitions/server.creditEntry'
+        type: array
+      removedLicenseIds:
+        items:
+          type: string
+        type: array
+      removedPublisherIds:
+        items:
+          type: string
+        type: array
+      removedStudioIds:
+        items:
+          type: string
+        type: array
+    type: object
   server.reserveDraftRequest:
     properties:
       recordId:
@@ -199,6 +229,10 @@ definitions:
         items:
           type: string
         type: array
+      kept:
+        allOf:
+        - $ref: '#/definitions/server.removalVetoes'
+        description: Kept lists the vetoed removals still on the published volume.
       state:
         type: string
       version:

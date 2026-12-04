@@ -1932,6 +1932,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "vetoes": {
+                    "description": "Vetoes are removals to refuse on a volume edit; the items stay.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/server.removalVetoes"
+                        }
+                    ]
                 }
             }
         },
@@ -2022,6 +2030,17 @@ const docTemplate = `{
                     }
                 },
                 "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.creditEntry": {
+            "type": "object",
+            "properties": {
+                "personId": {
+                    "type": "string"
+                },
+                "role": {
                     "type": "string"
                 }
             }
@@ -2188,6 +2207,35 @@ const docTemplate = `{
                 }
             }
         },
+        "server.removalVetoes": {
+            "type": "object",
+            "properties": {
+                "removedCredits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditEntry"
+                    }
+                },
+                "removedLicenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removedPublisherIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removedStudioIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "server.reserveDraftRequest": {
             "type": "object",
             "required": [
@@ -2212,6 +2260,14 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "kept": {
+                    "description": "Kept lists the vetoed removals still on the published volume.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/server.removalVetoes"
+                        }
+                    ]
                 },
                 "state": {
                     "type": "string"
