@@ -77,10 +77,15 @@ func CapFor(ctx context.Context, userID, entityType string) (int, error) {
 	return *o, nil
 }
 
+// byID matches one document by ID. $eq keeps a request-supplied ID a literal value.
+func byID(id string) bson.D {
+	return bson.D{{Key: "_id", Value: bson.D{{Key: "$eq", Value: id}}}}
+}
+
 // GetOverride returns userID's override for entityType, or nil if none is set.
 func GetOverride(ctx context.Context, userID, entityType string) (*int, error) {
 	var doc override
-	err := database.Db.Collection(CollectionName).FindOne(ctx, bson.D{{Key: "_id", Value: overrideID(userID, entityType)}}).Decode(&doc)
+	err := database.Db.Collection(CollectionName).FindOne(ctx, byID(overrideID(userID, entityType))).Decode(&doc)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return nil, nil
@@ -93,7 +98,7 @@ func GetOverride(ctx context.Context, userID, entityType string) (*int, error) {
 // SetOverride sets userID's override for entityType, replacing any existing one.
 func SetOverride(ctx context.Context, userID, entityType string, capValue int) error {
 	id := overrideID(userID, entityType)
-	filter := bson.D{{Key: "_id", Value: id}}
+	filter := byID(id)
 	update := bson.D{{Key: "$set", Value: override{ID: id, Cap: capValue}}}
 
 	_, err := database.Db.Collection(CollectionName).UpdateOne(ctx, filter, update, options.Update().SetUpsert(true))
@@ -105,7 +110,7 @@ func SetOverride(ctx context.Context, userID, entityType string, capValue int) e
 
 // ClearOverride removes userID's override for entityType.
 func ClearOverride(ctx context.Context, userID, entityType string) error {
-	_, err := database.Db.Collection(CollectionName).DeleteOne(ctx, bson.D{{Key: "_id", Value: overrideID(userID, entityType)}})
+	_, err := database.Db.Collection(CollectionName).DeleteOne(ctx, byID(overrideID(userID, entityType)))
 	if err != nil {
 		return fmt.Errorf("submissioncap: clear override for %s: %w", userID, err)
 	}
