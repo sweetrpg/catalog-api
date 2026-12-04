@@ -211,6 +211,13 @@ definitions:
           type: string
         type: array
     type: object
+  vo.CreditVO:
+    properties:
+      personId:
+        type: string
+      role:
+        type: string
+    type: object
   vo.ErrorVO:
     properties:
       error:
@@ -421,6 +428,7 @@ definitions:
     - rejected
     - partially_accepted
     - withdrawn
+    - returned
     type: string
     x-enum-varnames:
     - VersionStateSubmitted
@@ -429,6 +437,7 @@ definitions:
     - VersionStateRejected
     - VersionStatePartiallyAccepted
     - VersionStateWithdrawn
+    - VersionStateReturned
   vo.VolumeVersionVO:
     properties:
       baseVersion:
@@ -447,6 +456,13 @@ definitions:
         type: array
       notes:
         type: string
+      pendingCredits:
+        description: |-
+          PendingCredits are the credits the version proposes. BaseCredits and the accept record are
+          for catalog-api's review and are not serialized.
+        items:
+          $ref: '#/definitions/vo.CreditVO'
+        type: array
       properties:
         items:
           $ref: '#/definitions/vo.PropertyVO'
@@ -484,6 +500,8 @@ definitions:
         items:
           $ref: '#/definitions/vo.StudioVO'
         type: array
+      submissionId:
+        type: string
       submittedAt:
         type: string
       submittedBy:

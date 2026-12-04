@@ -2056,6 +2056,17 @@ const docTemplate = `{
                 }
             }
         },
+        "vo.CreditVO": {
+            "type": "object",
+            "properties": {
+                "personId": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
         "vo.ErrorVO": {
             "type": "object",
             "properties": {
@@ -2345,7 +2356,8 @@ const docTemplate = `{
                 "archived",
                 "rejected",
                 "partially_accepted",
-                "withdrawn"
+                "withdrawn",
+                "returned"
             ],
             "x-enum-varnames": [
                 "VersionStateSubmitted",
@@ -2353,7 +2365,8 @@ const docTemplate = `{
                 "VersionStateArchived",
                 "VersionStateRejected",
                 "VersionStatePartiallyAccepted",
-                "VersionStateWithdrawn"
+                "VersionStateWithdrawn",
+                "VersionStateReturned"
             ]
         },
         "vo.VolumeVersionVO": {
@@ -2382,6 +2395,13 @@ const docTemplate = `{
                 },
                 "notes": {
                     "type": "string"
+                },
+                "pendingCredits": {
+                    "description": "PendingCredits are the credits the version proposes. BaseCredits and the accept record are\nfor catalog-api's review and are not serialized.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/vo.CreditVO"
+                    }
                 },
                 "properties": {
                     "type": "array",
@@ -2434,6 +2454,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/vo.StudioVO"
                     }
+                },
+                "submissionId": {
+                    "type": "string"
                 },
                 "submittedAt": {
                     "type": "string"
