@@ -35,6 +35,7 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 		entity.CreatedBy = createdBy
 		return data.AddLicense(c.Request.Context(), entity)
 	},
+	setUpdatedBy: func(v *vo.LicenseVO, userID string) { v.UpdatedBy = userID },
 	createPending: func(c *gin.Context, entity *vo.LicenseVO, submittedBy string) (*string, error) {
 		entity.CreatedBy = submittedBy
 		return data.AddPendingLicense(c.Request.Context(), entity, submittedBy)

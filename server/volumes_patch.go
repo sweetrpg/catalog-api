@@ -253,7 +253,20 @@ func applyVolumePatch(
 		invalidateVolumeCreditsCache(store, existing.ID, affectedPersons)
 	}
 
-	version, err := data.UpdateVolume(c.Request.Context(), existing.ID, &updated, state)
+	var version *vo.VolumeVersionVO
+	var err error
+	submit := func() (string, int, error) {
+		version, err = data.UpdateVolume(c.Request.Context(), existing.ID, &updated, state)
+		if err != nil || version == nil {
+			return "", 0, err
+		}
+		return existing.ID, version.Version, nil
+	}
+	if state == catalogmodels.VersionStateSubmitted {
+		err = withSlot(c, recordTypeVolume, submit)
+	} else {
+		_, _, err = submit()
+	}
 	if err != nil {
 		logging.Logger.Error("applyVolumePatch: update failed", "id", existing.ID, "state", string(state), "error", err)
 		sentry.CaptureException(err)

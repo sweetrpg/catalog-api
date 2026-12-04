@@ -831,6 +831,39 @@ const docTemplate = `{
             }
         },
         "/users/{userId}/submission-cap": {
+            "get": {
+                "description": "admin only. Each type's limit, where it comes from, and slots in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get a user's submission caps",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "userId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionCapsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
             "put": {
                 "description": "admin only. Omit \"cap\" (or pass null) to clear the override, falling the user back to the platform default.",
                 "consumes": [
@@ -866,6 +899,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/server.submissionCapResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "500": {
@@ -2015,6 +2054,10 @@ const docTemplate = `{
             "properties": {
                 "cap": {
                     "type": "integer"
+                },
+                "type": {
+                    "description": "Type is the entity type the cap applies to; empty means volume.",
+                    "type": "string"
                 }
             }
         },
@@ -2023,6 +2066,41 @@ const docTemplate = `{
             "properties": {
                 "cap": {
                     "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionCapUsage": {
+            "type": "object",
+            "properties": {
+                "inUse": {
+                    "type": "integer"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "\"override\" or \"default\"",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionCapsResponse": {
+            "type": "object",
+            "properties": {
+                "caps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.submissionCapUsage"
+                    }
                 },
                 "userId": {
                     "type": "string"

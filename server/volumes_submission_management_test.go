@@ -77,7 +77,7 @@ func TestAdminOverrideChangesOnlyOneUsersCap(t *testing.T) {
 		t.Fatalf("PUT status = %d, want %d, body: %s", req.Code, http.StatusOK, req.Body.String())
 	}
 
-	got, err := submissioncap.CapFor(t.Context(), "user-a")
+	got, err := submissioncap.CapFor(t.Context(), "user-a", submissioncap.Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}
@@ -85,7 +85,7 @@ func TestAdminOverrideChangesOnlyOneUsersCap(t *testing.T) {
 		t.Errorf("CapFor(user-a) = %d, want 1", got)
 	}
 
-	other, err := submissioncap.CapFor(t.Context(), "user-b")
+	other, err := submissioncap.CapFor(t.Context(), "user-b", submissioncap.Volume)
 	if err != nil {
 		t.Fatalf("CapFor() error = %v", err)
 	}

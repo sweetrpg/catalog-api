@@ -21,6 +21,8 @@ var dataErrors = []struct {
 	{data.ErrDuplicateItem, http.StatusBadRequest, "duplicate_item"},
 	{data.ErrReviewInProgress, http.StatusConflict, "review_in_progress"},
 	{data.ErrStaleReview, http.StatusConflict, "stale_review"},
+	{data.ErrSlotLimit, http.StatusBadRequest, "submission_cap_reached"},
+	{errCapLookup, http.StatusInternalServerError, "cap_lookup_failed"},
 }
 
 // writeDataError writes err's mapped response, or status and code when it has none.

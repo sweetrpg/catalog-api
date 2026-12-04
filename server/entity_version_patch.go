@@ -47,12 +47,14 @@ type entityVersionAPIConfig[T any, V any] struct {
 	// nothing in this generic flow invalidated it before, so a newly created record (or an
 	// applied/accepted edit) stayed invisible in list/detail responses for the rest of
 	// CACHE_TTLS' window.
-	listPath          string
-	fields            map[string]entityFieldAccessor[T]
-	arrayFields       map[string]entityArrayFieldAccessor[T]
-	get               func(c *gin.Context, id string) (*T, error)
-	create            func(c *gin.Context, entity *T, createdBy string) (*string, error)
-	createPending     func(c *gin.Context, entity *T, submittedBy string) (*string, error)
+	listPath      string
+	fields        map[string]entityFieldAccessor[T]
+	arrayFields   map[string]entityArrayFieldAccessor[T]
+	get           func(c *gin.Context, id string) (*T, error)
+	create        func(c *gin.Context, entity *T, createdBy string) (*string, error)
+	createPending func(c *gin.Context, entity *T, submittedBy string) (*string, error)
+	// setUpdatedBy names the editor; the data layer stores it as the version's submitted_by.
+	setUpdatedBy      func(entity *T, userID string)
 	createVersion     func(c *gin.Context, id string, entity *T, state catalogmodels.VersionState) (*V, error)
 	listVersions      func(c *gin.Context, id string, reader data.VersionReader) ([]*V, error)
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
@@ -85,11 +87,20 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if !ok {
 			return
 		}
-		create := cfg.create
+		var id *string
+		var err error
 		if pending {
-			create = cfg.createPending
+			err = withSlot(c, cfg.recordType, func() (string, int, error) {
+				created, err := cfg.createPending(c, &entity, authz.Viewer(c))
+				if err != nil || created == nil {
+					return "", 0, err
+				}
+				id = created
+				return *created, 1, nil
+			})
+		} else {
+			id, err = cfg.create(c, &entity, authz.Viewer(c))
 		}
-		id, err := create(c, &entity, authz.Viewer(c))
 		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusInternalServerError, "create_failed")
@@ -254,13 +265,28 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 			cfg.arrayFields[field].set(&updated, value)
 		}
 
+		// updated is a copy of the live record, which still names its last editor.
+		cfg.setUpdatedBy(&updated, authz.Viewer(c))
+
 		roles := authz.Roles(c)
 		state := catalogmodels.VersionStateSubmitted
 		if authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor) {
 			state = catalogmodels.VersionStateLive
 		}
 
-		version, err := cfg.createVersion(c, id, &updated, state)
+		var version *V
+		submit := func() (string, int, error) {
+			version, err = cfg.createVersion(c, id, &updated, state)
+			if err != nil || version == nil {
+				return "", 0, err
+			}
+			return id, cfg.versionNumber(version), nil
+		}
+		if state == catalogmodels.VersionStateSubmitted {
+			err = withSlot(c, cfg.recordType, submit)
+		} else {
+			_, _, err = submit()
+		}
 		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusInternalServerError, "update_failed")

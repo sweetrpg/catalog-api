@@ -109,7 +109,14 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 		if req.CoverAssetId != "" {
 			cover = &req.CoverAssetId
 		}
-		id, err = data.AddPendingVolume(c.Request.Context(), &newVolume, subject, cover, req.SampleAssetIds)
+		err = withSlot(c, recordTypeVolume, func() (string, int, error) {
+			created, err := data.AddPendingVolume(c.Request.Context(), &newVolume, subject, cover, req.SampleAssetIds)
+			if err != nil || created == nil {
+				return "", 0, err
+			}
+			id = created
+			return *created, 1, nil
+		})
 	} else {
 		id, err = data.AddVolume(c.Request.Context(), &newVolume)
 	}
