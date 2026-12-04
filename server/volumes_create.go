@@ -37,14 +37,16 @@ type createVolumeRequest struct {
 // Create a volume.
 //
 //	@Summary		Create a volume
-//	@Description	Creates a new volume. Like POST /publishers, a brand-new record is live immediately for every write role - there is no prior version for a submission to be reviewed against. Title is required.
+//	@Description	Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
 //	@Tags			volumes
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		createVolumeRequest	true	"Volume to create"
 //	@Success		201		{object}	interface{}
+//	@Success		202		{object}	pendingCreateResponse
 //	@Failure		400		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
+//	@Failure		503		{object}	apiv.ErrorVO
 //	@Router			/volumes [post]
 func createVolume(c *gin.Context, store persistence.CacheStore) {
 	var req createVolumeRequest
@@ -62,6 +64,18 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 			Message: fmt.Sprintf("a volume may have at most %d samples", maxSampleAssetIds),
 		})
 		return
+	}
+
+	pending, ok := createsPending(c)
+	if !ok {
+		return
+	}
+	// A pending volume's uploads are promoted at accept, so they must be the caller's own.
+	if pending {
+		if err := validateStagedIDs(authz.Subject(c), req.CoverAssetId, req.SampleAssetIds); err != nil {
+			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_staged_asset", Message: err.Error()})
+			return
+		}
 	}
 
 	subject := authz.Viewer(c)
@@ -88,7 +102,17 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	newVolume.CreatedBy = subject
 	newVolume.UpdatedBy = subject
 
-	id, err := data.AddVolume(c.Request.Context(), &newVolume)
+	var id *string
+	var err error
+	if pending {
+		var cover *string
+		if req.CoverAssetId != "" {
+			cover = &req.CoverAssetId
+		}
+		id, err = data.AddPendingVolume(c.Request.Context(), &newVolume, subject, cover, req.SampleAssetIds)
+	} else {
+		id, err = data.AddVolume(c.Request.Context(), &newVolume)
+	}
 	if err != nil {
 		logging.Logger.Error("createVolume: add failed", "error", err)
 		sentry.CaptureException(err)
@@ -97,6 +121,12 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	}
 	if id == nil {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: "no id returned"})
+		return
+	}
+	// Nothing public changed yet: caches and the created event wait for the accept.
+	if pending {
+		logging.Logger.Info("createVolume: submitted", "id", *id, "submittedBy", subject)
+		writePendingCreate(c, *id)
 		return
 	}
 	volumeEventPublisher.PublishEntityCreated(c.Request.Context(), "volume", *id, 1, map[string]interface{}{

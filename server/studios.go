@@ -33,6 +33,10 @@ var studioVersionConfig = entityVersionAPIConfig[vo.StudioVO, vo.StudioVersionVO
 		entity.CreatedBy = createdBy
 		return data.AddStudio(c.Request.Context(), entity)
 	},
+	createPending: func(c *gin.Context, entity *vo.StudioVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingStudio(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.StudioVO, state catalogmodels.VersionState) (*vo.StudioVersionVO, error) {
 		return data.UpdateStudio(c.Request.Context(), id, entity, state)
 	},

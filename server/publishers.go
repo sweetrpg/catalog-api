@@ -33,6 +33,10 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 		entity.CreatedBy = createdBy
 		return data.AddPublisher(c.Request.Context(), entity)
 	},
+	createPending: func(c *gin.Context, entity *vo.PublisherVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingPublisher(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.PublisherVO, state catalogmodels.VersionState) (*vo.PublisherVersionVO, error) {
 		return data.UpdatePublisher(c.Request.Context(), id, entity, state)
 	},

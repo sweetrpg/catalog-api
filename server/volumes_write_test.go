@@ -33,6 +33,8 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	_ = os.Setenv(constants.DB_URI, os.Getenv("TEST_DB_URI"))
+	// Creates are refused unless gating is set; tests of the gate override it.
+	_ = os.Setenv("SUBMISSION_GATING", gatingOff)
 	logging.Init()
 	database.SetupDatabase()
 	gin.SetMode(gin.TestMode)

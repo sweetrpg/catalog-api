@@ -35,6 +35,10 @@ var licenseVersionConfig = entityVersionAPIConfig[vo.LicenseVO, vo.LicenseVersio
 		entity.CreatedBy = createdBy
 		return data.AddLicense(c.Request.Context(), entity)
 	},
+	createPending: func(c *gin.Context, entity *vo.LicenseVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingLicense(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.LicenseVO, state catalogmodels.VersionState) (*vo.LicenseVersionVO, error) {
 		return data.UpdateLicense(c.Request.Context(), id, entity, state)
 	},
