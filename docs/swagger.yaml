@@ -88,6 +88,13 @@ definitions:
       personId:
         type: string
     type: object
+  server.decidedSubmissionsResponse:
+    properties:
+      items:
+        description: Items are version objects of the requested type.
+      total:
+        type: integer
+    type: object
   server.draftResponse:
     properties:
       expiresAt:
@@ -780,6 +787,42 @@ paths:
       summary: Search licenses
       tags:
       - licenses
+  /my-submissions/decided:
+    get:
+      description: The caller's returned, rejected, withdrawn, and accepted submissions
+        of one type, with review notes, newest first.
+      parameters:
+      - description: volume, publisher, studio, person, or license
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.decidedSubmissionsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List own returned and decided submissions
+      tags:
+      - users
   /persons:
     get:
       description: Lists the persons in the database.
