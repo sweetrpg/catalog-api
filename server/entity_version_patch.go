@@ -85,7 +85,7 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		id, err := cfg.create(c, &entity, authz.Viewer(c))
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusInternalServerError, "create_failed")
 			return
 		}
 		if id == nil {
@@ -251,7 +251,7 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		version, err := cfg.createVersion(c, id, &updated, state)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusInternalServerError, "update_failed")
 			return
 		}
 		if version == nil {
@@ -420,7 +420,7 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		accepted, conflicts, err := cfg.acceptVersion(c, id, version, selectedFields, authz.Viewer(c), nil)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "accept_failed")
 			return
 		}
 
@@ -458,7 +458,7 @@ func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Han
 		}
 		if err := cfg.rejectVersion(c, id, version, authz.Viewer(c), note); err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "reject_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "reject_failed")
 			return
 		}
 		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: "rejected"})
@@ -481,7 +481,7 @@ func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Ha
 		}
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "retract_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "retract_failed")
 			return
 		}
 		c.JSON(http.StatusOK, reviewVersionResponse{Version: cfg.versionNumber(retracted), State: cfg.versionState(retracted)})

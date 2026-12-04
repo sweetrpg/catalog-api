@@ -123,6 +123,8 @@ func main() {
 		{"person", data.EnsurePersonVersioningIndexes},
 		{"publisher", data.EnsurePublisherVersioningIndexes},
 		{"studio", data.EnsureStudioVersioningIndexes},
+		{"draft reservation", data.EnsureDraftReservationIndexes},
+		{"combined review", data.EnsureCombinedReviewIndexes},
 	} {
 		if err := ensure.fn(context.Background()); err != nil {
 			logging.Logger.Error("Error while ensuring versioning indexes", "entity", ensure.name, "error", err.Error())

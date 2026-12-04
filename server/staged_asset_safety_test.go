@@ -245,3 +245,18 @@ func TestFinalizeAcceptsLargeSampleIndex(t *testing.T) {
 
 	submitStaged(t, seed.ID, "", []string{testOwner + "-1795756800000"})
 }
+
+func TestAcceptOfOtherFieldsLeavesTheLiveCoverAlone(t *testing.T) {
+	seed := seedVolume(t, "Original Title")
+	deps, version := submitStaged(t, seed.ID, testOwner, nil)
+	editor := newTestDepsWithAssets(t, []string{authz.RoleEditor}, deps.AssetsURL)
+
+	rec := doPost(t, editor.Router, version+"/accept", map[string]any{"fields": []string{"title"}})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if assetExists(t, deps.AssetsURL, "cover", seed.ID) {
+		t.Error("live cover written although it was not selected")
+	}
+}
