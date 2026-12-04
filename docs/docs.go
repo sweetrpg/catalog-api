@@ -210,6 +210,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/my-submissions/decided": {
+            "get": {
+                "description": "The caller's returned, rejected, withdrawn, and accepted submissions of one type, with review notes, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List own returned and decided submissions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.decidedSubmissionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/persons": {
             "get": {
                 "description": "Lists the persons in the database.",
@@ -2134,6 +2187,17 @@ const docTemplate = `{
                 },
                 "personId": {
                     "type": "string"
+                }
+            }
+        },
+        "server.decidedSubmissionsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "Items are version objects of the requested type."
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
