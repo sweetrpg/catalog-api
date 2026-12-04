@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
@@ -9,14 +10,17 @@ import (
 
 var (
 	publisherReference = referenceKindOf("publisher", data.GetPublisher, data.ListPublisherVersions,
+		func(r *vo.PublisherVO) *time.Time { return r.DeletedAt },
 		func(v *vo.PublisherVersionVO) (string, string, *int) {
 			return v.SubmittedBy, string(v.State), v.BaseVersion
 		})
 	studioReference = referenceKindOf("studio", data.GetStudio, data.ListStudioVersions,
+		func(r *vo.StudioVO) *time.Time { return r.DeletedAt },
 		func(v *vo.StudioVersionVO) (string, string, *int) {
 			return v.SubmittedBy, string(v.State), v.BaseVersion
 		})
 	licenseReference = referenceKindOf("license", data.GetLicense, data.ListLicenseVersions,
+		func(r *vo.LicenseVO) *time.Time { return r.DeletedAt },
 		func(v *vo.LicenseVersionVO) (string, string, *int) {
 			return v.SubmittedBy, string(v.State), v.BaseVersion
 		})

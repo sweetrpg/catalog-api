@@ -44,3 +44,17 @@ func TestVolumeCreateReferences(t *testing.T) {
 		})
 	}
 }
+
+func TestVolumeCreateRefusesADeletedPublisher(t *testing.T) {
+	id := seedPublisher(t, "Deleted Press")
+	if err := data.SoftDeletePublisher(t.Context(), id, "admin"); err != nil {
+		t.Fatalf("SoftDeletePublisher() error = %v", err)
+	}
+	for _, role := range []string{authz.RoleEditor, authz.RoleSubmitter} {
+		rec := doPost(t, newTestRouter(t, []string{role}), "/volumes",
+			map[string]any{"title": "Linked", "publisherIds": []string{id}})
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unknown_reference") {
+			t.Errorf("%s = %d %s", role, rec.Code, rec.Body.String())
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/sweetrpg/catalog-api/vocabularies"
 	"github.com/sweetrpg/catalog-data.go/data"
@@ -20,8 +21,9 @@ var (
 
 // referenceKind reads one kind of record a volume links to.
 type referenceKind struct {
-	name      string
-	published func(ctx context.Context, id string) (bool, error)
+	name string
+	// published reports whether the record is published, and whether it has been soft-deleted.
+	published func(ctx context.Context, id string) (found, deleted bool, err error)
 	// ownPending reports a never-published record of the reader's that is still open.
 	ownPending func(ctx context.Context, id string, reader data.VersionReader) (bool, error)
 }
@@ -29,13 +31,14 @@ type referenceKind struct {
 func referenceKindOf[R, V any](name string,
 	get func(context.Context, string) (*R, error),
 	list func(context.Context, string, data.VersionReader) ([]*V, error),
+	deletedAt func(*R) *time.Time,
 	lifecycle func(*V) (submittedBy, state string, base *int),
 ) referenceKind {
 	return referenceKind{
 		name: name,
-		published: func(ctx context.Context, id string) (bool, error) {
+		published: func(ctx context.Context, id string) (bool, bool, error) {
 			record, err := get(ctx, id)
-			return record != nil, err
+			return record != nil, record != nil && deletedAt(record) != nil, err
 		},
 		ownPending: func(ctx context.Context, id string, reader data.VersionReader) (bool, error) {
 			versions, err := list(ctx, id, reader)
@@ -52,8 +55,11 @@ func referenceKindOf[R, V any](name string,
 // pending records count too; a live record may never reference an unpublished one.
 func checkReferences(ctx context.Context, kind referenceKind, ids []string, ownerID string) error {
 	for _, id := range ids {
-		ok, err := kind.published(ctx, id)
-		if err == nil && !ok && ownerID != "" {
+		ok, deleted, err := kind.published(ctx, id)
+		// A deleted record reads as unknown, whatever versions it has.
+		if deleted {
+			ok = false
+		} else if err == nil && !ok && ownerID != "" {
 			ok, err = kind.ownPending(ctx, id, data.VersionReader{UserID: ownerID})
 		}
 		if err != nil {
