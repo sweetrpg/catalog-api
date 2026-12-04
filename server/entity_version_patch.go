@@ -53,6 +53,8 @@ type entityVersionAPIConfig[T any, V any] struct {
 	get               func(c *gin.Context, id string) (*T, error)
 	create            func(c *gin.Context, entity *T, createdBy string) (*string, error)
 	createPending     func(c *gin.Context, entity *T, submittedBy string) (*string, error)
+	// setUpdatedBy names the editor; the data layer stores it as the version's submitted_by.
+	setUpdatedBy func(entity *T, userID string)
 	createVersion     func(c *gin.Context, id string, entity *T, state catalogmodels.VersionState) (*V, error)
 	listVersions      func(c *gin.Context, id string, reader data.VersionReader) ([]*V, error)
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
@@ -262,6 +264,9 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		for field, value := range arrayValues {
 			cfg.arrayFields[field].set(&updated, value)
 		}
+
+		// updated is a copy of the live record, which still names its last editor.
+		cfg.setUpdatedBy(&updated, authz.Viewer(c))
 
 		roles := authz.Roles(c)
 		state := catalogmodels.VersionStateSubmitted

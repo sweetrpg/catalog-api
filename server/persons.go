@@ -33,6 +33,7 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 		entity.CreatedBy = createdBy
 		return data.AddPerson(c.Request.Context(), entity)
 	},
+	setUpdatedBy: func(v *vo.PersonVO, userID string) { v.UpdatedBy = userID },
 	createPending: func(c *gin.Context, entity *vo.PersonVO, submittedBy string) (*string, error) {
 		entity.CreatedBy = submittedBy
 		return data.AddPendingPerson(c.Request.Context(), entity, submittedBy)

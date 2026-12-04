@@ -33,6 +33,7 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 		entity.CreatedBy = createdBy
 		return data.AddPublisher(c.Request.Context(), entity)
 	},
+	setUpdatedBy: func(v *vo.PublisherVO, userID string) { v.UpdatedBy = userID },
 	createPending: func(c *gin.Context, entity *vo.PublisherVO, submittedBy string) (*string, error) {
 		entity.CreatedBy = submittedBy
 		return data.AddPendingPublisher(c.Request.Context(), entity, submittedBy)
