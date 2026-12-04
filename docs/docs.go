@@ -991,7 +991,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a new volume. Like POST /publishers, a brand-new record is live immediately for every write role - there is no prior version for a submission to be reviewed against. Title is required.",
+                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1018,6 +1018,12 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {}
                     },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingCreateResponse"
+                        }
+                    },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
@@ -1026,6 +1032,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1914,6 +1926,20 @@ const docTemplate = `{
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "server.pendingCreateResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

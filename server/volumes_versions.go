@@ -207,7 +207,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 	if volumeEventPublisher != nil {
 		result, err := data.GetVolume(c.Request.Context(), id)
 		if err == nil && result != nil {
-			volumeEventPublisher.PublishEntityUpdated(c.Request.Context(), "volume", id, accepted.Version, map[string]interface{}{
+			publish := volumeEventPublisher.PublishEntityUpdated
+			if publishAction(accepted.Version) == "created" {
+				publish = volumeEventPublisher.PublishEntityCreated
+			}
+			publish(c.Request.Context(), "volume", id, accepted.Version, map[string]interface{}{
 				"title": result.Title,
 			})
 		}

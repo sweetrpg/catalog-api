@@ -33,6 +33,10 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 		entity.CreatedBy = createdBy
 		return data.AddPerson(c.Request.Context(), entity)
 	},
+	createPending: func(c *gin.Context, entity *vo.PersonVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingPerson(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.PersonVO, state catalogmodels.VersionState) (*vo.PersonVersionVO, error) {
 		return data.UpdatePerson(c.Request.Context(), id, entity, state)
 	},

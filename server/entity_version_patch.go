@@ -52,6 +52,7 @@ type entityVersionAPIConfig[T any, V any] struct {
 	arrayFields       map[string]entityArrayFieldAccessor[T]
 	get               func(c *gin.Context, id string) (*T, error)
 	create            func(c *gin.Context, entity *T, createdBy string) (*string, error)
+	createPending     func(c *gin.Context, entity *T, submittedBy string) (*string, error)
 	createVersion     func(c *gin.Context, id string, entity *T, state catalogmodels.VersionState) (*V, error)
 	listVersions      func(c *gin.Context, id string, reader data.VersionReader) ([]*V, error)
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
@@ -69,10 +70,8 @@ type entityVersionAPIConfig[T any, V any] struct {
 	onPublishEvent func(c *gin.Context, id string, revision int, action string, data T)
 }
 
-// createEntityVersion creates a brand-new record, always live - unlike patchEntityVersion, there
-// is no "submitted for review" state for a record that doesn't exist yet to compare a submission
-// against, so every role able to reach this route (writeRoles - admin/editor/submitter, same as
-// patchEntityVersion's own gate) creates the record directly.
+// createEntityVersion creates a brand-new record: live for editor and admin, and for a submitter
+// either live or pending review, per createsPending.
 func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var entity T
@@ -82,7 +81,15 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 			return
 		}
 
-		id, err := cfg.create(c, &entity, authz.Viewer(c))
+		pending, ok := createsPending(c)
+		if !ok {
+			return
+		}
+		create := cfg.create
+		if pending {
+			create = cfg.createPending
+		}
+		id, err := create(c, &entity, authz.Viewer(c))
 		if err != nil {
 			sentry.CaptureException(err)
 			writeDataError(c, err, http.StatusInternalServerError, "create_failed")
@@ -90,6 +97,11 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		}
 		if id == nil {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: "no id returned"})
+			return
+		}
+		// Nothing public changed yet: caches and the created event wait for the accept.
+		if pending {
+			writePendingCreate(c, *id)
 			return
 		}
 		invalidateCachedPaths(store, cfg.listPath, cfg.listPath+"/"+*id)
@@ -427,7 +439,7 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if cfg.onPublishEvent != nil {
 			result, err := cfg.get(c, id)
 			if err == nil && result != nil {
-				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), "updated", *result)
+				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), publishAction(cfg.versionNumber(accepted)), *result)
 			}
 		}
 
