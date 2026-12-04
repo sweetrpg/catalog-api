@@ -171,7 +171,23 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 	if submitted.StagedCoverAssetId != nil {
 		stagedCoverID = *submitted.StagedCoverAssetId
 	}
-	staged := newPromotion(id, stagedCoverID, submitted.StagedSampleAssetIds)
+	// Copy only what the accept will apply: an unselected or conflicted image must not
+	// overwrite the live file.
+	applyCover, applySamples, err := data.StagedImagesToApply(c.Request.Context(), id, version, selectedFields)
+	if err != nil {
+		logging.Logger.Error("acceptVolumeVersion: staged image check failed", "id", id, "version", version, "error", err)
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		return
+	}
+	sampleStagedIDs := submitted.StagedSampleAssetIds
+	if !applyCover {
+		stagedCoverID = ""
+	}
+	if !applySamples {
+		sampleStagedIDs = nil
+	}
+	staged := newPromotion(id, stagedCoverID, sampleStagedIDs)
 	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
 		return
@@ -181,7 +197,9 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: accept failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: err.Error()})
+		// Copies are left in place even on ErrConcurrentAccept: live ids are shared, and the
+		// winner may not have moved the pointer yet, so any delete could lose its image.
+		writeDataError(c, err, http.StatusBadRequest, "accept_failed")
 		return
 	}
 	staged.deleteStaged(c.Request.Context(), assetsClient, authz.Token(c))
@@ -240,7 +258,7 @@ func rejectVolumeVersion(c *gin.Context) {
 	if err := data.RejectVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c), note); err != nil {
 		logging.Logger.Error("rejectVolumeVersion: reject failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "reject_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusBadRequest, "reject_failed")
 		return
 	}
 
@@ -278,7 +296,7 @@ func retractVolumeVersion(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("retractVolumeVersion: retract failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "retract_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusBadRequest, "retract_failed")
 		return
 	}
 	logging.Logger.Info("retractVolumeVersion: exit", "id", id, "version", version, "outcome", "ok")
@@ -388,7 +406,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		}
 		logging.Logger.Error("pullBackVolumeVersion: retract failed after session creation, session rolled back", "id", id, "version", version, "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "pull_back_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "pull_back_failed")
 		return
 	}
 

@@ -257,7 +257,7 @@ func applyVolumePatch(
 	if err != nil {
 		logging.Logger.Error("applyVolumePatch: update failed", "id", existing.ID, "state", string(state), "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "update_failed")
 		return false
 	}
 	if version == nil {

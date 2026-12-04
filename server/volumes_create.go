@@ -92,7 +92,7 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("createVolume: add failed", "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "create_failed")
 		return
 	}
 	if id == nil {
