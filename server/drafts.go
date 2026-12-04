@@ -22,6 +22,8 @@ import (
 
 const (
 	defaultDraftTTLDays = 30
+	// maxDraftTTLDays bounds the setting; a huge value would overflow time.Duration.
+	maxDraftTTLDays = 3650
 	// draftSubmitTimeout must stay well under the data layer's two minute claim lease.
 	draftSubmitTimeout = 20 * time.Second
 )
@@ -29,7 +31,7 @@ const (
 // draftTTL is how long an idle draft lasts: DRAFT_TTL_DAYS if a positive integer, else 30 days.
 func draftTTL() time.Duration {
 	days, err := strconv.Atoi(os.Getenv(constants.DRAFT_TTL_DAYS))
-	if err != nil || days <= 0 {
+	if err != nil || days <= 0 || days > maxDraftTTLDays {
 		days = defaultDraftTTLDays
 	}
 	return time.Duration(days) * 24 * time.Hour

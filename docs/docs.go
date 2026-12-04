@@ -2246,6 +2246,10 @@ const docTemplate = `{
         "server.rejectVersionRequest": {
             "type": "object",
             "properties": {
+                "mode": {
+                    "description": "Mode is \"return\" (the submitter revises it) or \"remove\". Required while gating is on.",
+                    "type": "string"
+                },
                 "note": {
                     "type": "string"
                 }

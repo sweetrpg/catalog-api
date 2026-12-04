@@ -46,10 +46,10 @@ func writePendingCreate(c *gin.Context, id string) {
 	c.JSON(http.StatusAccepted, pendingCreateResponse{ID: id, Version: 1, State: "submitted"})
 }
 
-// publishAction names the event for an accepted version. Version 1 is only ever accepted when the
-// record is being published for the first time.
-func publishAction(version int) string {
-	if version == 1 {
+// publishAction names the event for an accepted version. A version with no base had nothing
+// published before it: the record is new, even if it was resubmitted under a later number.
+func publishAction(base *int) string {
+	if base == nil {
 		return "created"
 	}
 	return "updated"

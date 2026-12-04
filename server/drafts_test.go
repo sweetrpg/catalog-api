@@ -203,7 +203,7 @@ func TestDraftOfAClosedSubmissionDoesNotPassTheCap(t *testing.T) {
 }
 
 func TestDraftTTLIsConfigurable(t *testing.T) {
-	for value, days := range map[string]int{"": 30, "7": 7, "0": 30, "x": 30} {
+	for value, days := range map[string]int{"": 30, "7": 7, "0": 30, "x": 30, "200000": 30} {
 		t.Setenv(constants.DRAFT_TTL_DAYS, value)
 		if got := draftTTL(); got != time.Duration(days)*24*time.Hour {
 			t.Errorf("draftTTL(%q) = %v, want %d days", value, got, days)

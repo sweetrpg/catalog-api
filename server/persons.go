@@ -67,6 +67,7 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 	},
 	versionState:  func(v *vo.PersonVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.PersonVersionVO) int { return v.Version },
+	baseVersion:   func(v *vo.PersonVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.PersonVO]{
 		"name": {
 			get: func(v *vo.PersonVO) string { return v.Name },

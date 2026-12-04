@@ -28,6 +28,8 @@ type acceptVersionRequest struct {
 
 type rejectVersionRequest struct {
 	Note string `json:"note"`
+	// Mode is "return" (the submitter revises it) or "remove". Required while gating is on.
+	Mode string `json:"mode"`
 }
 
 type reviewVersionResponse struct {
@@ -217,7 +219,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		result, err := data.GetVolume(c.Request.Context(), id)
 		if err == nil && result != nil {
 			publish := volumeEventPublisher.PublishEntityUpdated
-			if publishAction(accepted.Version) == "created" {
+			if publishAction(submitted.BaseVersion) == "created" {
 				publish = volumeEventPublisher.PublishEntityCreated
 			}
 			publish(c.Request.Context(), "volume", id, accepted.Version, map[string]interface{}{
@@ -269,7 +271,14 @@ func rejectVolumeVersion(c *gin.Context) {
 		note = &req.Note
 	}
 
-	if err := data.RejectVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c), note); err != nil {
+	mode, ok := rejectMode(c, req.Mode)
+	if !ok {
+		return
+	}
+	state, err := applyRejection(c.Request.Context(), mode, recordTypeVolume, id, version, authz.Viewer(c), note, func() error {
+		return data.RejectVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c), note)
+	})
+	if err != nil {
 		logging.Logger.Error("rejectVolumeVersion: reject failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
 		writeDataError(c, err, http.StatusBadRequest, "reject_failed")
@@ -277,7 +286,7 @@ func rejectVolumeVersion(c *gin.Context) {
 	}
 
 	logging.Logger.Info("rejectVolumeVersion: exit", "id", id, "version", version, "outcome", "ok")
-	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: "rejected"})
+	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(state)})
 }
 
 // Retract a pending submitted version.
