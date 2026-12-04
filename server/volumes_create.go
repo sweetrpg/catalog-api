@@ -12,6 +12,7 @@ import (
 	"github.com/google/jsonapi"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
@@ -52,7 +53,7 @@ type createVolumeRequest struct {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Failure		503		{object}	apiv.ErrorVO
 //	@Router			/volumes [post]
-func createVolume(c *gin.Context, store persistence.CacheStore) {
+func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
 	var req createVolumeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
@@ -75,11 +76,8 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 		return
 	}
 	// A pending volume's uploads are promoted at accept, so they must be the caller's own.
-	if pending {
-		if err := validateStagedIDs(authz.Subject(c), req.CoverAssetId, req.SampleAssetIds); err != nil {
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_staged_asset", Message: err.Error()})
-			return
-		}
+	if pending && !checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds) {
+		return
 	}
 
 	subject := authz.Viewer(c)

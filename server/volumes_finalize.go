@@ -139,6 +139,10 @@ func finalizeVolumeSession(
 		return
 	}
 
+	if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
+		return
+	}
+
 	// With gating on, submitVolume checks the cap around the write. Off keeps the earlier check.
 	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn && !underPendingCap(c, userID) {
 		return
