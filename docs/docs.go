@@ -791,6 +791,26 @@ const docTemplate = `{
                 }
             }
         },
+        "/submission-settings": {
+            "get": {
+                "description": "Whether submitter creates wait for review: \"on\", \"off\", or \"unavailable\".",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get submission settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionSettingsResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/systems": {
             "get": {
                 "description": "Lists the systems in the database.",
@@ -2497,6 +2517,15 @@ const docTemplate = `{
                     }
                 },
                 "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "gating": {
+                    "description": "Gating is \"on\", \"off\", or \"unavailable\" when the setting is missing or invalid, in which\ncase submitter creates are refused.",
                     "type": "string"
                 }
             }

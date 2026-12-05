@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"sync"
@@ -25,7 +26,7 @@ func gatedCap(t *testing.T, spare int) int64 {
 	if err := submissioncap.SetOverride(t.Context(), user, "publisher", int(inUse)+spare); err != nil {
 		t.Fatalf("SetOverride() error = %v", err)
 	}
-	t.Cleanup(func() { _ = submissioncap.ClearOverride(t.Context(), user, "publisher") })
+	t.Cleanup(func() { _ = submissioncap.ClearOverride(context.Background(), user, "publisher") })
 	return inUse
 }
 
