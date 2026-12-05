@@ -44,7 +44,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	setupDraftHandlers(g, writeRoles)
 	g.GET("/my-submissions/decided", writeRoles, listMyDecidedSubmissions)
 	g.POST("/volumes", writeRoles, func(c *gin.Context) {
-		createVolume(c, store)
+		createVolume(c, assetsClient, store)
 	})
 	g.PATCH("/volumes/:id", writeRoles, func(c *gin.Context) {
 		patchVolume(c, store)
@@ -61,7 +61,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, rejectVolumeVersion)
 	g.POST("/volumes/:id/versions/:version/retract", writeRoles, retractVolumeVersion)
 	g.POST("/volumes/:id/versions/:version/resubmit", writeRoles, func(c *gin.Context) {
-		resubmitVolumeVersion(c, editSessions)
+		resubmitVolumeVersion(c, assetsClient, editSessions)
 	})
 	g.POST("/volumes/:id/versions/:version/pull-back", writeRoles, func(c *gin.Context) {
 		pullBackVolumeVersion(c, editSessions)
