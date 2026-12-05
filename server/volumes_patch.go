@@ -164,6 +164,9 @@ func applyVolumePatch(
 	store persistence.CacheStore,
 ) bool {
 	logging.Logger.Debug("applyVolumePatch: enter", "id", existing.ID, "state", string(state))
+	if !checkPatchReferences(c, existing, req) {
+		return false
+	}
 	updated := *existing
 	if req.Title != nil {
 		updated.Title = *req.Title
