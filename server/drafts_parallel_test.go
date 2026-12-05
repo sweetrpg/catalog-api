@@ -51,8 +51,8 @@ func TestParallelReservesNeverExceedOneDraftOrTheCap(t *testing.T) {
 			accepted++
 		}
 	}
-	if accepted > 1 {
-		t.Errorf("reserved %d drafts, want at most 1 (codes %v)", accepted, codes)
+	if accepted != 1 {
+		t.Errorf("reserved %d drafts, want exactly 1 (codes %v)", accepted, codes)
 	}
 	if after, err := data.CountSlots(t.Context(), "volume", draftUser); err != nil || after > held+1 {
 		t.Errorf("slots = %d, err = %v, want at most %d", after, err, held+1)

@@ -88,6 +88,10 @@ func patchLicenseVolumes(c *gin.Context, store persistence.CacheStore) {
 		requested[vid] = true
 	}
 
+	if refuseDeletedAdditions(c, license.DeletedAt, current, req.VolumeIDs) {
+		return
+	}
+
 	updatedBy := authz.Viewer(c)
 
 	for _, vid := range req.VolumeIDs {

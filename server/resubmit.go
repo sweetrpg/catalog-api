@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
@@ -232,7 +233,7 @@ func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, er
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		409		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/resubmit [post]
-func resubmitVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
+func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSessions *editsession.Store) {
 	version, ok := versionParam(c)
 	if !ok {
 		return
@@ -255,6 +256,9 @@ func resubmitVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 			refs[i] = versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
 		}
 		if !guardEdits(c, refs, err, version) {
+			return
+		}
+		if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
 			return
 		}
 		if changes, err = sessionChanges(sessionKey, session); err != nil {

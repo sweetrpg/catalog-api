@@ -106,6 +106,10 @@ func finalizeVolumeSession(
 	roles := authz.Roles(c)
 	if authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor) {
 		logging.Logger.Info("finalizeVolumeSession: editor path", "userId", userID, "volumeId", volumeID)
+		// Before any copy: a refused edit must not have overwritten the live images.
+		if !checkPatchReferences(c, existing, req) {
+			return
+		}
 		staged := newPromotion(volumeID, session.StagedCoverAssetId, session.SampleAssetIds)
 		if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
@@ -136,6 +140,10 @@ func finalizeVolumeSession(
 		if submitted {
 			deleteSubmittedSession(c, editSessions, sessionKey)
 		}
+		return
+	}
+
+	if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
 		return
 	}
 
