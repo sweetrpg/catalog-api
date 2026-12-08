@@ -23,7 +23,7 @@ type acceptVersionRequest struct {
 	// Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
 	// key omitted entirely) means accept every changed field.
 	Fields *[]string `json:"fields"`
-	// Vetoes are removals to refuse on a volume edit; the items stay.
+	// Vetoes are removals to refuse on a volume edit, or persons to leave off a new volume.
 	Vetoes removalVetoes `json:"vetoes"`
 }
 
@@ -179,7 +179,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 	}
 
 	// Also before any copy: a published volume never references an unpublished person.
-	if submitted.BaseVersion == nil && !checkCreditsPublished(c, submitted.PendingCredits) {
+	if submitted.BaseVersion == nil && !checkCreditsPublished(c, submitted.PendingCredits, req.Vetoes.AddedPersonIDs) {
 		return
 	}
 

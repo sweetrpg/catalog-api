@@ -103,6 +103,28 @@ func TestAcceptIsRefusedWhileACreditedPersonIsUnpublished(t *testing.T) {
 	}
 }
 
+func TestAcceptWithoutAVetoedUnpublishedPerson(t *testing.T) {
+	person, err := data.AddPendingPerson(t.Context(), &vo.PersonVO{Name: "Vetoed Author"}, "auth0|other-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := data.AddPendingVolumeWithCredits(t.Context(), &vo.VolumeVO{Title: "Without"}, "auth0|other-owner",
+		nil, nil, []catalogmodels.Credit{{PersonID: *person, Role: "Author"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+
+	rec := doPost(t, editor, "/volumes/"+*id+"/versions/1/accept",
+		map[string]any{"vetoes": map[string]any{"addedPersonIds": []string{*person}}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accept status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if n := contributionCount(t, *id); n != 0 {
+		t.Fatalf("contributions = %d, want 0", n)
+	}
+}
+
 func TestCreditEditLeavesACreditWithoutAPublishedPerson(t *testing.T) {
 	editor := newTestRouter(t, []string{authz.RoleEditor})
 	volume := seedVolume(t, "Dangling")

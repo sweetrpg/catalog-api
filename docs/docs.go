@@ -2082,7 +2082,7 @@ const docTemplate = `{
                     }
                 },
                 "vetoes": {
-                    "description": "Vetoes are removals to refuse on a volume edit; the items stay.",
+                    "description": "Vetoes are removals to refuse on a volume edit, or persons to leave off a new volume.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/server.removalVetoes"
@@ -2402,6 +2402,12 @@ const docTemplate = `{
         "server.removalVetoes": {
             "type": "object",
             "properties": {
+                "addedPersonIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "removedCredits": {
                     "type": "array",
                     "items": {

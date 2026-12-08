@@ -32,10 +32,14 @@ func requestedCredits(credits []vo.CreditVO) []creditRequest {
 }
 
 // checkCreditsPublished refuses an accept while a credited person is unpublished or deleted.
-// It writes the response when it returns false.
-func checkCreditsPublished(c *gin.Context, credits []vo.CreditVO) bool {
+// Vetoed persons are skipped: the accept drops their credits. It writes the response when it
+// returns false.
+func checkCreditsPublished(c *gin.Context, credits []vo.CreditVO, vetoed []string) bool {
 	var blocked []string
 	for _, credit := range credits {
+		if slices.Contains(vetoed, credit.PersonID) {
+			continue
+		}
 		found, deleted, err := personReference.published(c.Request.Context(), credit.PersonID)
 		if err != nil {
 			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
