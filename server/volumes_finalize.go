@@ -39,6 +39,7 @@ const recordTypeVolume = "volume"
 //	@Success		202	{object}	submittedVersionResponse
 //	@Failure		400	{object}	apiv.ErrorVO
 //	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/finalize-session [post]
 func finalizeVolumeSession(
@@ -72,6 +73,18 @@ func finalizeVolumeSession(
 	}
 	logging.Logger.Info("finalizeVolumeSession: session found", "userId", userID, "recordId", session.RecordID)
 
+	roles := authz.Roles(c)
+	isEditor := authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor)
+	// An editor writes the live volume and its images, so the read below happens under the claim.
+	var claim volumeClaim
+	if isEditor {
+		var ok bool
+		if claim, ok = claimVolume(c, volumeID); !ok {
+			return
+		}
+		defer claim.release(c)
+	}
+
 	existing, err := data.GetVolume(c.Request.Context(), volumeID)
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: volume lookup failed", "volumeId", volumeID, "error", err)
@@ -103,8 +116,7 @@ func finalizeVolumeSession(
 		return
 	}
 
-	roles := authz.Roles(c)
-	if authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor) {
+	if isEditor {
 		logging.Logger.Info("finalizeVolumeSession: editor path", "userId", userID, "volumeId", volumeID)
 		// Before any copy: a refused edit must not have overwritten the live images.
 		if !checkPatchReferences(c, existing, req) {
@@ -113,6 +125,9 @@ func finalizeVolumeSession(
 		staged := newPromotion(volumeID, session.StagedCoverAssetId, session.SampleAssetIds)
 		if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+			return
+		}
+		if !claim.renew(c) {
 			return
 		}
 		if staged.coverID != nil {
