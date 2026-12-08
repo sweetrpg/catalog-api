@@ -2128,6 +2128,12 @@ const docTemplate = `{
                 "coverAssetId": {
                     "type": "string"
                 },
+                "credits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
+                },
                 "description": {
                     "type": "string"
                 },
@@ -2454,6 +2460,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.removalVetoes"
                         }
                     ]
+                },
+                "missingCredits": {
+                    "description": "MissingCredits are a new volume's credits that may not have saved; the volume is published.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
                 },
                 "state": {
                     "type": "string"

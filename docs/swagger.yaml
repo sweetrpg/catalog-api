@@ -37,6 +37,10 @@ definitions:
     properties:
       coverAssetId:
         type: string
+      credits:
+        items:
+          $ref: '#/definitions/server.creditRequest'
+        type: array
       description:
         type: string
       format:
@@ -259,6 +263,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/server.removalVetoes'
         description: Kept lists the vetoed removals still on the published volume.
+      missingCredits:
+        description: MissingCredits are a new volume's credits that may not have saved;
+          the volume is published.
+        items:
+          $ref: '#/definitions/server.creditRequest'
+        type: array
       state:
         type: string
       version:
