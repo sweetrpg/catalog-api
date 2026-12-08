@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/getsentry/sentry-go"
@@ -35,6 +36,7 @@ type createVolumeRequest struct {
 	LicenseIDs     []string          `json:"licenseIds"`
 	CoverAssetId   string            `json:"coverAssetId"`
 	SampleAssetIds []string          `json:"sampleAssetIds"`
+	Credits        []creditRequest   `json:"credits"`
 	// ReservationID is the submitter's "new" draft reservation, whose slot the volume takes.
 	ReservationID string `json:"reservationId"`
 }
@@ -123,7 +125,7 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 			cover = &req.CoverAssetId
 		}
 		err = submitVolume(c, req.ReservationID, data.NewRecord, func(ctx context.Context) (string, int, error) {
-			created, err := data.AddPendingVolume(ctx, &newVolume, subject, cover, req.SampleAssetIds)
+			created, err := data.AddPendingVolumeWithCredits(ctx, &newVolume, subject, cover, req.SampleAssetIds, pendingCredits(req.Credits))
 			if err != nil || created == nil {
 				return "", 0, err
 			}
@@ -149,6 +151,7 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 		writePendingCreate(c, *id)
 		return
 	}
+	missing := publishCredits(c, store, *id, req.Credits, subject)
 	volumeEventPublisher.PublishEntityCreated(c.Request.Context(), "volume", *id, 1, map[string]interface{}{
 		"title": req.Title,
 	})
@@ -163,6 +166,11 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 	}
 
 	logging.Logger.Info("createVolume: created", "id", *id, "createdBy", subject)
+	// The volume is published whatever happens to its credits; the header names the ones that
+	// didn't save, since the JSON:API body is the record.
+	for _, credit := range missing {
+		c.Writer.Header().Add("X-Missing-Credit", credit.PersonID+":"+url.QueryEscape(credit.ContributionType))
+	}
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	c.Writer.WriteHeader(http.StatusCreated)
 	if err := jsonapi.MarshalPayload(c.Writer, result); err != nil {

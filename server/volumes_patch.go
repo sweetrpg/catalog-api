@@ -345,6 +345,10 @@ func applyCreditsDiff(c *gin.Context, volumeID string, desired []creditRequest, 
 
 	have := make(map[creditKey]string, len(existing))
 	for _, contribution := range existing {
+		// A credit whose person no longer reads as published is left alone.
+		if contribution.Person == nil {
+			continue
+		}
 		have[creditKey{contribution.Person.ID, contribution.Role}] = contribution.ID
 		if !wanted[creditKey{contribution.Person.ID, contribution.Role}] {
 			if _, err := data.DeleteContribution(c.Request.Context(), contribution.ID); err != nil {

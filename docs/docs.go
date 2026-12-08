@@ -2082,7 +2082,7 @@ const docTemplate = `{
                     }
                 },
                 "vetoes": {
-                    "description": "Vetoes are removals to refuse on a volume edit; the items stay.",
+                    "description": "Vetoes are removals to refuse on a volume edit, or persons to leave off a new volume.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/server.removalVetoes"
@@ -2127,6 +2127,12 @@ const docTemplate = `{
             "properties": {
                 "coverAssetId": {
                     "type": "string"
+                },
+                "credits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
                 },
                 "description": {
                     "type": "string"
@@ -2396,6 +2402,12 @@ const docTemplate = `{
         "server.removalVetoes": {
             "type": "object",
             "properties": {
+                "addedPersonIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "removedCredits": {
                     "type": "array",
                     "items": {
@@ -2454,6 +2466,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.removalVetoes"
                         }
                     ]
+                },
+                "missingCredits": {
+                    "description": "MissingCredits are a new volume's credits that may not have saved; the volume is published.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
                 },
                 "state": {
                     "type": "string"

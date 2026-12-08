@@ -58,7 +58,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 
 	g.POST("/volumes/:id/versions/:version/accept", reviewRoles, func(c *gin.Context) {
-		acceptVolumeVersion(c, assetsClient)
+		acceptVolumeVersion(c, assetsClient, store)
 	})
 	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, rejectVolumeVersion)
 	g.POST("/volumes/:id/versions/:version/retract", writeRoles, retractVolumeVersion)

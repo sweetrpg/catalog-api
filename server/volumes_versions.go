@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -22,7 +23,7 @@ type acceptVersionRequest struct {
 	// Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
 	// key omitted entirely) means accept every changed field.
 	Fields *[]string `json:"fields"`
-	// Vetoes are removals to refuse on a volume edit; the items stay.
+	// Vetoes are removals to refuse on a volume edit, or persons to leave off a new volume.
 	Vetoes removalVetoes `json:"vetoes"`
 }
 
@@ -38,6 +39,8 @@ type reviewVersionResponse struct {
 	Conflicts []string `json:"conflicts,omitempty"`
 	// Kept lists the vetoed removals still on the published volume.
 	Kept *removalVetoes `json:"kept,omitempty"`
+	// MissingCredits are a new volume's credits that may not have saved; the volume is published.
+	MissingCredits []creditRequest `json:"missingCredits,omitempty"`
 }
 
 // versionParam parses the :version path parameter, writing a 400 response and returning ok=false
@@ -130,7 +133,7 @@ func getVolumeVersion(c *gin.Context) {
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [post]
-func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
+func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
 	if !ok {
@@ -175,6 +178,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 
+	// Also before any copy: a published volume never references an unpublished person.
+	if submitted.BaseVersion == nil && !checkCreditsPublished(c, submitted.PendingCredits, req.Vetoes.AddedPersonIDs) {
+		return
+	}
+
 	// Staged edit-session assets ride along with the submission as a whole rather than being a
 	// selectable field - see design.md's "Staged edit-session assets ride on the submitted
 	// version as separate staged fields". Moving them here keeps AcceptVolumeVersion Mongo-only.
@@ -214,6 +222,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 	staged.deleteStaged(c.Request.Context(), assetsClient, authz.Token(c))
+	// A new volume's credits become contributions only now. Edits don't hold credits yet.
+	var missing []creditRequest
+	if submitted.BaseVersion == nil {
+		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
+	}
 
 	if volumeEventPublisher != nil {
 		result, err := data.GetVolume(c.Request.Context(), id)
@@ -230,10 +243,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 
 	logging.Logger.Info("acceptVolumeVersion: exit", "id", id, "version", version, "outcome", "ok", "conflicts", len(conflicts))
 	c.JSON(http.StatusOK, reviewVersionResponse{
-		Version:   accepted.Version,
-		State:     string(accepted.State),
-		Conflicts: conflicts,
-		Kept:      req.Vetoes.kept(accepted),
+		Version:        accepted.Version,
+		State:          string(accepted.State),
+		Conflicts:      conflicts,
+		Kept:           req.Vetoes.kept(accepted),
+		MissingCredits: missing,
 	})
 }
 
