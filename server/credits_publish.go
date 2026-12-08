@@ -1,9 +1,14 @@
 package server
 
 import (
+	"net/http"
+	"slices"
+	"strings"
+
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
+	apiv "github.com/sweetrpg/api-core.go/vo"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
@@ -24,6 +29,28 @@ func requestedCredits(credits []vo.CreditVO) []creditRequest {
 		out = append(out, creditRequest{PersonID: credit.PersonID, ContributionType: credit.Role})
 	}
 	return out
+}
+
+// checkCreditsPublished refuses an accept while a credited person is unpublished or deleted.
+// It writes the response when it returns false.
+func checkCreditsPublished(c *gin.Context, credits []vo.CreditVO) bool {
+	var blocked []string
+	for _, credit := range credits {
+		found, deleted, err := personReference.published(c.Request.Context(), credit.PersonID)
+		if err != nil {
+			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+			return false
+		}
+		if (!found || deleted) && !slices.Contains(blocked, credit.PersonID) {
+			blocked = append(blocked, credit.PersonID)
+		}
+	}
+	if len(blocked) == 0 {
+		return true
+	}
+	c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "decisions_required",
+		Message: "unpublished persons: " + strings.Join(blocked, ", ")})
+	return false
 }
 
 // publishCredits creates a newly published volume's contributions. On failure it returns the

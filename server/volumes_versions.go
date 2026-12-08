@@ -178,6 +178,11 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
+	// Also before any copy: a published volume never references an unpublished person.
+	if submitted.BaseVersion == nil && !checkCreditsPublished(c, submitted.PendingCredits) {
+		return
+	}
+
 	// Staged edit-session assets ride along with the submission as a whole rather than being a
 	// selectable field - see design.md's "Staged edit-session assets ride on the submitted
 	// version as separate staged fields". Moving them here keeps AcceptVolumeVersion Mongo-only.

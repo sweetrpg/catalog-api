@@ -78,3 +78,43 @@ func TestAnotherUsersPendingCreditsAreHidden(t *testing.T) {
 		}
 	}
 }
+
+func TestAcceptIsRefusedWhileACreditedPersonIsUnpublished(t *testing.T) {
+	person, err := data.AddPendingPerson(t.Context(), &vo.PersonVO{Name: "Pending Author"}, "auth0|other-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := data.AddPendingVolumeWithCredits(t.Context(), &vo.VolumeVO{Title: "Blocked"}, "auth0|other-owner",
+		nil, nil, []catalogmodels.Credit{{PersonID: *person, Role: "Author"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+
+	rec := doPost(t, editor, "/volumes/"+*id+"/versions/1/accept", nil)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), *person) {
+		t.Fatalf("accept status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if got, err := data.GetVolume(t.Context(), *id); err != nil || got != nil {
+		t.Fatalf("volume = %+v, err = %v, want still pending", got, err)
+	}
+	if n := contributionCount(t, *id); n != 0 {
+		t.Fatalf("contributions = %d, want 0", n)
+	}
+}
+
+func TestCreditEditLeavesACreditWithoutAPublishedPerson(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	volume := seedVolume(t, "Dangling")
+	if _, err := data.AddContribution(t.Context(), "gone-person", volume.ID, "Author", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	rec := doRequest(t, editor, http.MethodPatch, "/volumes/"+volume.ID, map[string]any{
+		"credits": []map[string]string{{"personId": seedPerson(t, "Added"), "contributionType": "Author"}}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if n := contributionCount(t, volume.ID); n != 2 {
+		t.Fatalf("contributions = %d, want 2", n)
+	}
+}
