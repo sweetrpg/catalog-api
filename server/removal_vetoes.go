@@ -10,15 +10,18 @@ import (
 	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
-// removalVetoes are what a reviewer refuses while accepting the rest of a submission. On an edit,
-// a vetoed removal stays unless it was already removed from the live volume. On a new volume, a
-// vetoed person is published without any of their credits.
+// removalVetoes are what a reviewer refuses while accepting the rest of a submission. A vetoed
+// removal stays unless it was already removed from the live volume; a vetoed addition is left off.
+// A vetoed person loses every credit the submission adds.
 type removalVetoes struct {
-	PublisherIDs   []string      `json:"removedPublisherIds,omitempty"`
-	StudioIDs      []string      `json:"removedStudioIds,omitempty"`
-	LicenseIDs     []string      `json:"removedLicenseIds,omitempty"`
-	Credits        []creditEntry `json:"removedCredits,omitempty"`
-	AddedPersonIDs []string      `json:"addedPersonIds,omitempty"`
+	PublisherIDs      []string      `json:"removedPublisherIds,omitempty"`
+	StudioIDs         []string      `json:"removedStudioIds,omitempty"`
+	LicenseIDs        []string      `json:"removedLicenseIds,omitempty"`
+	Credits           []creditEntry `json:"removedCredits,omitempty"`
+	AddedPersonIDs    []string      `json:"addedPersonIds,omitempty"`
+	AddedPublisherIDs []string      `json:"addedPublisherIds,omitempty"`
+	AddedStudioIDs    []string      `json:"addedStudioIds,omitempty"`
+	AddedLicenseIDs   []string      `json:"addedLicenseIds,omitempty"`
 }
 
 type creditEntry struct {
@@ -27,7 +30,8 @@ type creditEntry struct {
 }
 
 func (v removalVetoes) empty() bool {
-	return len(v.PublisherIDs)+len(v.StudioIDs)+len(v.LicenseIDs)+len(v.Credits)+len(v.AddedPersonIDs) == 0
+	return len(v.PublisherIDs)+len(v.StudioIDs)+len(v.LicenseIDs)+len(v.Credits)+len(v.AddedPersonIDs)+
+		len(v.AddedPublisherIDs)+len(v.AddedStudioIDs)+len(v.AddedLicenseIDs) == 0
 }
 
 // check refuses vetoes that can't mean anything: blank names, a removal veto on a new volume, or
@@ -42,7 +46,8 @@ func (v removalVetoes) check(submitted *vo.VolumeVersionVO) error {
 	if submitted.BaseVersion != nil && len(v.AddedPersonIDs) > 0 {
 		return errors.New("only a new volume's persons can be vetoed")
 	}
-	if slices.Contains(slices.Concat(v.PublisherIDs, v.StudioIDs, v.LicenseIDs, v.AddedPersonIDs), "") ||
+	if slices.Contains(slices.Concat(v.PublisherIDs, v.StudioIDs, v.LicenseIDs, v.AddedPersonIDs,
+		v.AddedPublisherIDs, v.AddedStudioIDs, v.AddedLicenseIDs), "") ||
 		slices.ContainsFunc(v.Credits, func(c creditEntry) bool { return c.PersonID == "" || c.Role == "" }) {
 		return errors.New("a veto needs an id, and a credit veto a person and role")
 	}
@@ -73,6 +78,9 @@ func (v removalVetoes) linkReview(ctx context.Context, volumeID string) (data.Li
 			RemovedLicenseIDs:   v.LicenseIDs,
 			RemovedCredits:      removed,
 			AddedPersonIDs:      v.AddedPersonIDs,
+			AddedPublisherIDs:   v.AddedPublisherIDs,
+			AddedStudioIDs:      v.AddedStudioIDs,
+			AddedLicenseIDs:     v.AddedLicenseIDs,
 		},
 	}, nil
 }

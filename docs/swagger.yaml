@@ -11,8 +11,8 @@ definitions:
       vetoes:
         allOf:
         - $ref: '#/definitions/server.removalVetoes'
-        description: Vetoes are removals to refuse on a volume edit, or persons to
-          leave off a new volume.
+        description: 'Vetoes are link changes to refuse: removals to keep, or additions
+          to leave off.'
     type: object
   server.addVocabularyRequest:
     properties:
@@ -224,7 +224,19 @@ definitions:
     type: object
   server.removalVetoes:
     properties:
+      addedLicenseIds:
+        items:
+          type: string
+        type: array
       addedPersonIds:
+        items:
+          type: string
+        type: array
+      addedPublisherIds:
+        items:
+          type: string
+        type: array
+      addedStudioIds:
         items:
           type: string
         type: array
