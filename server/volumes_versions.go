@@ -131,6 +131,7 @@ func getVolumeVersion(c *gin.Context) {
 //	@Success		200		{object}	reviewVersionResponse
 //	@Failure		400		{object}	apiv.ErrorVO
 //	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		409		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [post]
 func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
@@ -152,6 +153,13 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 	if req.Fields != nil {
 		selectedFields = *req.Fields
 	}
+
+	// Held from the first check to the last write: copying overwrites the live images.
+	claim, ok := claimVolume(c, id)
+	if !ok {
+		return
+	}
+	defer claim.release(c)
 
 	submitted, err := data.GetVolumeVersion(c.Request.Context(), id, version, internalReader)
 	if err != nil {
@@ -209,6 +217,9 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 	staged := newPromotion(id, stagedCoverID, sampleStagedIDs)
 	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+		return
+	}
+	if !claim.renew(c) {
 		return
 	}
 
