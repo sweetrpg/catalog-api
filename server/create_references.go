@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/sweetrpg/catalog-data.go/data"
@@ -44,8 +45,18 @@ func checkCreate(ctx context.Context, req createVolumeRequest, ownerID string) e
 	if err := checkSystems(ctx, req.SystemIDs); err != nil {
 		return err
 	}
+	var persons, roles []string
+	for _, credit := range req.Credits {
+		if credit.PersonID == "" || credit.ContributionType == "" {
+			return fmt.Errorf("%w: a credit needs personId and contributionType", errBadValue)
+		}
+		persons, roles = append(persons, credit.PersonID), append(roles, credit.ContributionType)
+	}
+	if err := checkReferences(ctx, personReference, persons, ownerID); err != nil {
+		return err
+	}
 	if ownerID == "" {
 		return nil
 	}
-	return checkVocabulary(ctx, req.Format, req.Properties)
+	return checkVocabulary(ctx, req.Format, req.Properties, roles)
 }

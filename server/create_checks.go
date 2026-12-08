@@ -86,8 +86,8 @@ func checkSystems(ctx context.Context, ids []string) error {
 	return nil
 }
 
-// checkVocabulary refuses a submitter's format or property name that isn't already listed.
-func checkVocabulary(ctx context.Context, format string, properties []propertyRequest) error {
+// checkVocabulary refuses a submitter's format, property name, or contribution type that isn't already listed.
+func checkVocabulary(ctx context.Context, format string, properties []propertyRequest, roles []string) error {
 	check := func(vocabType string, values []string) error {
 		if len(values) == 0 {
 			return nil
@@ -113,5 +113,8 @@ func checkVocabulary(ctx context.Context, format string, properties []propertyRe
 	if err := check(vocabularies.TypeFormat, formats); err != nil {
 		return err
 	}
-	return check(vocabularies.TypePropertyName, names)
+	if err := check(vocabularies.TypePropertyName, names); err != nil {
+		return err
+	}
+	return check(vocabularies.TypeContributionType, roles)
 }
