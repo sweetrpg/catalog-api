@@ -93,9 +93,9 @@ func TestBundleAcceptRejectsWhatItIsTold(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("accept = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	got, err := data.GetVolume(t.Context(), volume)
-	if err != nil || got == nil || len(got.Publishers) != 0 || contributionCount(t, volume) != 0 {
-		t.Fatalf("volume = %+v, err = %v", got, err)
+	links, err := data.VolumeVersionLinks(t.Context(), volume, 1)
+	if err != nil || links == nil || len(links.PublisherIDs) != 0 || contributionCount(t, volume) != 0 {
+		t.Fatalf("stored links = %+v, err = %v", links, err)
 	}
 	if _, state, err := entryKinds["publisher"].first(t.Context(), publisher); err != nil || state != "rejected" {
 		t.Fatalf("publisher state = %q, err = %v", state, err)
