@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -38,14 +39,15 @@ func TestAcceptOfAnEditChecksOnlyTheLinksItAdds(t *testing.T) {
 	if rec := doPost(t, editor, path, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("accept all = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	if rec := doPost(t, editor, path, map[string]any{"fields": []string{"title"}}); rec.Code != http.StatusOK {
+	rec := doPost(t, editor, path, map[string]any{"fields": []string{"title"}})
+	if rec.Code != http.StatusOK {
 		t.Fatalf("accept title = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	got, err := data.GetVolume(t.Context(), volume.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Publishers) != 1 || got.Publishers[0].ID != published {
-		t.Fatalf("publishers = %+v, want only the existing one", got.Publishers)
+	var accepted reviewVersionResponse
+	decodeBody(t, rec, &accepted)
+	// Reads leave unpublished links out, so check the stored ids.
+	links, err := data.VolumeVersionLinks(t.Context(), volume.ID, accepted.Version)
+	if err != nil || links == nil || !slices.Equal(links.PublisherIDs, []string{published}) {
+		t.Fatalf("stored links = %+v, err = %v, want only the existing publisher", links, err)
 	}
 }
