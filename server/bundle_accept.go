@@ -18,7 +18,7 @@ import (
 	"github.com/sweetrpg/common.go/logging"
 )
 
-// A bundle accept publishes a volume submission together with decisions on the unpublished records
+// A bundle accept publishes a new volume submission together with decisions on the unpublished records
 // it links to. It is a resumable sequence: claim, copy files, publish entries, publish the volume
 // (the commit point), apply rejections, create contributions, release. Every step is safe to
 // repeat, and accepting again resumes the stored decisions.
@@ -67,6 +67,12 @@ func startBundle(c *gin.Context, submitted *vo.VolumeVersionVO, req acceptVersio
 	}
 	if string(submitted.State) != stateSubmitted {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: "version is not awaiting review"})
+		return nil, false
+	}
+	// An edit is published by a state write and then a pointer write, and nothing here can read the
+	// pointer to prove a resumed accept committed. A new volume proves it by being readable.
+	if submitted.BaseVersion != nil {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "not_enabled", Message: "decisions apply only to a new volume; use vetoes"})
 		return nil, false
 	}
 	required, err := blockedLinks(ctx, submitted, nil, removalVetoes{})
