@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -36,10 +37,6 @@ func TestAcceptOfAnEditChecksOnlyTheLinksItAdds(t *testing.T) {
 	}
 	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version.Version) + "/accept"
 
-	decisions := map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": *pending, "decision": "publish"}}}
-	if rec := doPost(t, editor, path, decisions); rec.Code != http.StatusBadRequest {
-		t.Fatalf("decisions on an edit = %d, body: %s", rec.Code, rec.Body.String())
-	}
 	if rec := doPost(t, editor, path, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("accept all = %d, body: %s", rec.Code, rec.Body.String())
 	}
@@ -53,5 +50,54 @@ func TestAcceptOfAnEditChecksOnlyTheLinksItAdds(t *testing.T) {
 	links, err := data.VolumeVersionLinks(t.Context(), volume.ID, accepted.Version)
 	if err != nil || links == nil || !slices.Equal(links.PublisherIDs, []string{published}) {
 		t.Fatalf("stored links = %+v, err = %v, want only the existing publisher", links, err)
+	}
+}
+
+func TestBundleAcceptOfAnEditResumes(t *testing.T) {
+	original := afterBundleStep
+	t.Cleanup(func() { afterBundleStep = original })
+	pending, err := data.AddPendingPublisher(t.Context(), &vo.PublisherVO{Name: "Edit Press"}, bundleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume := seedVolume(t, "Edit Bundle")
+	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(t.Context(), volume.ID,
+		&vo.VolumeVO{Title: "Edit Bundle Done", Publishers: []*vo.PublisherVO{{ID: *pending}}}, bundleOwner, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version.Version) + "/accept"
+	afterBundleStep = func(step string) error {
+		if step == "publish_volume" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	doPost(t, editor, path, map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": *pending, "decision": "publish"}}})
+	afterBundleStep = original
+
+	if rec := doPost(t, editor, path, nil); rec.Code != http.StatusOK {
+		t.Fatalf("resume = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	got, err := data.GetVolume(t.Context(), volume.ID)
+	if err != nil || got.Title != "Edit Bundle Done" || len(got.Publishers) != 1 {
+		t.Fatalf("volume = %+v, err = %v", got, err)
+	}
+}
+
+func TestBundleAcceptRemovesAReturnedEntry(t *testing.T) {
+	volume, publisher, person := seedBundle(t)
+	if err := data.ReturnSubmission(t.Context(), "publisher", publisher, 1, "auth0|reviewer", nil); err != nil {
+		t.Fatal(err)
+	}
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+
+	rec := doPost(t, editor, "/volumes/"+volume+"/versions/1/accept", decide(publisher, "reject_remove", person, "publish"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if _, state, err := entryKinds["publisher"].first(t.Context(), publisher); err != nil || state != "rejected" {
+		t.Fatalf("publisher state = %q, err = %v", state, err)
 	}
 }
