@@ -308,6 +308,15 @@ type cancelAcceptResponse struct {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [delete]
 //	@Router			/volumes/{id}/versions/{version}/reject [delete]
+//
+// canCancel reports whether a plan can still be dropped: the volume is submitted, and it isn't an
+// accept of an edit with staged images, whose live images may already have changed.
+func canCancel(submitted *vo.VolumeVersionVO, record catalogmodels.AcceptRecord) bool {
+	// A rejection never touches live images.
+	hasStaged := rejectionOf(record) == nil && (submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0)
+	return string(submitted.State) == stateSubmitted && (submitted.BaseVersion == nil || !hasStaged)
+}
+
 func cancelBundleAccept(c *gin.Context) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
@@ -336,9 +345,7 @@ func cancelBundleAccept(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed"})
 		return
 	}
-	// A rejection never touches live images.
-	hasStaged := rejectionOf(bundle.Record) == nil && (submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0)
-	if string(submitted.State) != stateSubmitted || (submitted.BaseVersion != nil && hasStaged) {
+	if !canCancel(submitted, bundle.Record) {
 		c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "cannot_cancel", Message: "this accept can only be completed"})
 		return
 	}

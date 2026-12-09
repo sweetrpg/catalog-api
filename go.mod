@@ -24,7 +24,7 @@ require (
 	github.com/swaggo/swag v1.16.6
 	github.com/sweetrpg/api-core.go v0.4.1
 	github.com/sweetrpg/authz-client.go v0.2.0
-	github.com/sweetrpg/catalog-data.go v0.25.1
+	github.com/sweetrpg/catalog-data.go v0.26.0
 	github.com/sweetrpg/catalog-objects.go v0.9.0
 	github.com/sweetrpg/common.go v0.0.16
 	github.com/sweetrpg/model-core.go v0.1.0
