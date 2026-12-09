@@ -62,7 +62,7 @@ func TestBundleAcceptResumesAfterAFailureAtEachStep(t *testing.T) {
 	original := afterBundleStep
 	t.Cleanup(func() { afterBundleStep = original })
 	editor := newTestRouter(t, []string{authz.RoleEditor})
-	for _, failing := range []string{"claim", "copy", "publish_entries", "publish_volume", "reject_entries"} {
+	for _, failing := range []string{"claim", "copy", "publish_entries", "publish_volume", "reject_entries", "release"} {
 		t.Run(failing, func(t *testing.T) {
 			volume, publisher, person := seedBundle(t)
 			path := "/volumes/" + volume + "/versions/1/accept"
