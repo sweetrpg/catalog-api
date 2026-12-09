@@ -517,6 +517,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/unfinished": {
+            "get": {
+                "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it while the volume is still submitted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "List accepts and rejections that stopped partway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.unfinishedBundlesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/reviews": {
             "get": {
                 "description": "Lists the reviews in the database.",
@@ -2187,6 +2233,23 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "models.AcceptDecision": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "decision": {
+                    "type": "string"
+                },
+                "entry_id": {
+                    "type": "string"
+                },
+                "entry_type": {
+                    "type": "string"
+                }
+            }
+        },
         "server.acceptVersionRequest": {
             "type": "object",
             "properties": {
@@ -2763,6 +2826,61 @@ const docTemplate = `{
                 },
                 "most_recent": {
                     "$ref": "#/definitions/server.typeStatsMostRecentVO"
+                }
+            }
+        },
+        "server.unfinishedBundleVO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "Action is \"accept\" or \"reject\"; resume by POSTing that action on the version.",
+                    "type": "string"
+                },
+                "can_cancel": {
+                    "description": "CanCancel is true while the volume is still submitted, when DELETE on the action drops the plan.",
+                    "type": "boolean"
+                },
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.AcceptDecision"
+                    }
+                },
+                "mode": {
+                    "description": "Mode and Note are the rejection's mode and note; empty for an accept.",
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "record_id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "started_by": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedBundlesResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.unfinishedBundleVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },

@@ -1,4 +1,15 @@
 definitions:
+  models.AcceptDecision:
+    properties:
+      comment:
+        type: string
+      decision:
+        type: string
+      entry_id:
+        type: string
+      entry_type:
+        type: string
+    type: object
   server.acceptVersionRequest:
     properties:
       decisions:
@@ -396,6 +407,46 @@ definitions:
         type: string
       most_recent:
         $ref: '#/definitions/server.typeStatsMostRecentVO'
+    type: object
+  server.unfinishedBundleVO:
+    properties:
+      action:
+        description: Action is "accept" or "reject"; resume by POSTing that action
+          on the version.
+        type: string
+      can_cancel:
+        description: CanCancel is true while the volume is still submitted, when DELETE
+          on the action drops the plan.
+        type: boolean
+      decisions:
+        items:
+          $ref: '#/definitions/models.AcceptDecision'
+        type: array
+      mode:
+        description: Mode and Note are the rejection's mode and note; empty for an
+          accept.
+        type: string
+      note:
+        type: string
+      record_id:
+        type: string
+      started_at:
+        type: string
+      started_by:
+        type: string
+      state:
+        type: string
+      version:
+        type: integer
+    type: object
+  server.unfinishedBundlesResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.unfinishedBundleVO'
+        type: array
+      total:
+        type: integer
     type: object
   server.vocabularyResponse:
     properties:
@@ -1073,6 +1124,38 @@ paths:
       summary: Search publishers
       tags:
       - publishers
+  /review-queue/unfinished:
+    get:
+      description: Volume submissions whose accept or rejection holds claims, oldest
+        first. Reviewers resume one by repeating its action, or cancel it while the
+        volume is still submitted.
+      parameters:
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.unfinishedBundlesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List accepts and rejections that stopped partway
+      tags:
+      - volumes
   /reviews:
     get:
       description: Lists the reviews in the database.
