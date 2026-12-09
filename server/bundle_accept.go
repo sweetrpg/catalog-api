@@ -170,7 +170,6 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("claim", nil) {
 		return
 	}
-	// The staged ids are cleared once the volume is published, so a later resume copies nothing.
 	staged, ok := copyStaged(c, assetsClient, submitted, nil)
 	if !ok || !claim.renew(c) {
 		return
@@ -192,12 +191,14 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if submitted.BaseVersion == nil {
 		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
 	}
-	staged.deleteStaged(ctx, assetsClient, authz.Token(c))
+	// A resume copies the staged files again, so they go only once the bundle is finished. With
+	// credits missing they stay for that resume; assets-web's reclaim job removes leftovers.
 	if len(missing) == 0 {
 		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
-		if !step("finish", data.FinishBundle(ctx, ref, bundle.Token)) {
+		if !step("release", nil) || !step("finish", data.FinishBundle(ctx, ref, bundle.Token)) {
 			return
 		}
+		staged.deleteStaged(ctx, assetsClient, authz.Token(c))
 	}
 	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 	c.JSON(http.StatusOK, reviewVersionResponse{

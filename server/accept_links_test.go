@@ -101,3 +101,59 @@ func TestBundleAcceptRemovesAReturnedEntry(t *testing.T) {
 		t.Fatalf("publisher state = %q, err = %v", state, err)
 	}
 }
+
+func TestBundleAcceptOfAnEditWithACoverResumesBeforeRelease(t *testing.T) {
+	original := afterBundleStep
+	t.Cleanup(func() { afterBundleStep = original })
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	volume := seedVolume(t, "Cover Bundle")
+	staged := "cover-bundle-staged"
+	seedStagedAsset(t, deps, "cover-staged", staged, []byte("cover-bytes"))
+	publisher, version := seedPublisherEdit(t, volume.ID, "Cover Bundle Done", &staged)
+	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version) + "/accept"
+	afterBundleStep = func(step string) error {
+		if step == "release" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	body := map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": publisher, "decision": "leave_out"}}}
+	if rec := doPost(t, deps.Router, path, body); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failing accept = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	afterBundleStep = original
+
+	if rec := doPost(t, deps.Router, path, nil); rec.Code != http.StatusOK {
+		t.Fatalf("resume = %d, body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBundleAcceptThatChangesNothingReleasesTheBundle(t *testing.T) {
+	volume := seedVolume(t, "Nothing Bundle")
+	publisher, version := seedPublisherEdit(t, volume.ID, "Nothing Bundle", nil)
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version) + "/accept"
+
+	rec := doPost(t, editor, path, map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": publisher, "decision": "leave_out"}}})
+	if rec.Code == http.StatusOK {
+		t.Fatalf("accept = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := data.GetBundle(t.Context(), data.VersionRef{RecordID: volume.ID, Version: version}); !errors.Is(err, data.ErrNoBundle) {
+		t.Fatalf("bundle left behind: %v", err)
+	}
+}
+
+// seedPublisherEdit submits an edit of a volume that adds an unpublished publisher.
+func seedPublisherEdit(t *testing.T, volumeID, title string, stagedCover *string) (string, int) {
+	t.Helper()
+	pending, err := data.AddPendingPublisher(t.Context(), &vo.PublisherVO{Name: title + " Press"}, bundleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(t.Context(), volumeID,
+		&vo.VolumeVO{Title: title, Publishers: []*vo.PublisherVO{{ID: *pending}}}, bundleOwner, stagedCover, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *pending, version.Version
+}
