@@ -188,6 +188,8 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 		}
 		return err == nil
 	}
+	// Deferred: a later step failing doesn't unpublish the entries.
+	defer invalidatePublishedEntries(store, bundle.Record)
 	if !step("claim", nil) {
 		return
 	}

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -36,7 +37,7 @@ func rejectionOf(record catalogmodels.AcceptRecord) *catalogmodels.AcceptDecisio
 
 // handleRejectBundle runs or resumes a rejection with entry decisions, and reports whether the
 // request was one.
-func handleRejectBundle(c *gin.Context, ref data.VersionRef, req rejectVersionRequest) bool {
+func handleRejectBundle(c *gin.Context, store persistence.CacheStore, ref data.VersionRef, req rejectVersionRequest) bool {
 	ctx := c.Request.Context()
 	bundle, err := data.GetBundle(ctx, ref)
 	if err != nil && !errors.Is(err, data.ErrNoBundle) {
@@ -66,7 +67,7 @@ func handleRejectBundle(c *gin.Context, ref data.VersionRef, req rejectVersionRe
 			return handled
 		}
 	}
-	runRejection(c, submitted, bundle)
+	runRejection(c, store, submitted, bundle)
 	return true
 }
 
@@ -127,7 +128,7 @@ func startRejection(c *gin.Context, submitted *vo.VolumeVersionVO, req rejectVer
 
 // runRejection performs the stored plan. A failure leaves the claims, so rejecting again
 // finishes the job.
-func runRejection(c *gin.Context, submitted *vo.VolumeVersionVO, bundle *data.Bundle) {
+func runRejection(c *gin.Context, store persistence.CacheStore, submitted *vo.VolumeVersionVO, bundle *data.Bundle) {
 	if submitted == nil {
 		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
 		return
@@ -148,6 +149,7 @@ func runRejection(c *gin.Context, submitted *vo.VolumeVersionVO, bundle *data.Bu
 		}
 		return err == nil
 	}
+	defer invalidatePublishedEntries(store, entries)
 	if !step("claim", nil) || !step("publish_entries", publishEntries(ctx, entries, reviewer)) {
 		return
 	}
