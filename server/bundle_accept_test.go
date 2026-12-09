@@ -142,3 +142,26 @@ func TestCancelBundleAccept(t *testing.T) {
 		t.Fatalf("bundle left behind: %v", err)
 	}
 }
+
+func TestBundleAcceptThatFailsAfterFinishingHasNothingToResume(t *testing.T) {
+	original := afterBundleStep
+	t.Cleanup(func() { afterBundleStep = original })
+	afterBundleStep = func(step string) error {
+		if step == "finish" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	volume, publisher, person := seedBundle(t)
+	path := "/volumes/" + volume + "/versions/1/accept"
+
+	if rec := doPost(t, editor, path, decide(publisher, "publish", person, "publish")); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failing accept = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	afterBundleStep = original
+	assertBundlePublished(t, volume, publisher, person)
+	if rec := doPost(t, editor, path, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "not awaiting review") {
+		t.Fatalf("retry = %d, body: %s", rec.Code, rec.Body.String())
+	}
+}
