@@ -243,6 +243,13 @@ definitions:
     type: object
   server.rejectVersionRequest:
     properties:
+      decisions:
+        description: |-
+          Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or
+          reject_remove. Required while gating is on.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
       mode:
         description: Mode is "return" (the submitter revises it) or "remove". Required
           while gating is on.
@@ -2040,6 +2047,42 @@ paths:
       tags:
       - volumes
   /volumes/{id}/versions/{version}/reject:
+    delete:
+      description: editor/admin only. Refused once the volume is published, or once
+        live images may have been overwritten.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.cancelAcceptResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished volume accept
+      tags:
+      - volumes
     post:
       consumes:
       - application/json

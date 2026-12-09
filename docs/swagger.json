@@ -2015,6 +2015,58 @@
                         }
                     }
                 }
+            },
+            "delete": {
+                "description": "editor/admin only. Refused once the volume is published, or once live images may have been overwritten.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "Cancel an unfinished volume accept",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Volume ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Submitted version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.cancelAcceptResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
             }
         },
         "/volumes/{id}/versions/{version}/resubmit": {
@@ -2483,6 +2535,13 @@
         "server.rejectVersionRequest": {
             "type": "object",
             "properties": {
+                "decisions": {
+                    "description": "Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or\nreject_remove. Required while gating is on.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
+                },
                 "mode": {
                     "description": "Mode is \"return\" (the submitter revises it) or \"remove\". Required while gating is on.",
                     "type": "string"
