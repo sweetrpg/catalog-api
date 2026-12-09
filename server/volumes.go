@@ -62,7 +62,9 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 		acceptVolumeVersion(c, assetsClient, store)
 	})
 	g.DELETE("/volumes/:id/versions/:version/reject", reviewRoles, cancelBundleAccept)
-	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, rejectVolumeVersion)
+	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, func(c *gin.Context) {
+		rejectVolumeVersion(c, store)
+	})
 	g.POST("/volumes/:id/versions/:version/retract", writeRoles, retractVolumeVersion)
 	g.POST("/volumes/:id/versions/:version/resubmit", writeRoles, func(c *gin.Context) {
 		resubmitVolumeVersion(c, assetsClient, editSessions)

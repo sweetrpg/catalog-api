@@ -6,9 +6,13 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/gin-contrib/cache"
+	"github.com/gin-contrib/cache/persistence"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-data.go/data"
+	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
@@ -161,4 +165,26 @@ func seedPublisherEdit(t *testing.T, volumeID, title string, stagedCover *string
 		t.Fatal(err)
 	}
 	return *pending, version.Version
+}
+
+func TestPublishedEntriesLeaveTheCache(t *testing.T) {
+	store := persistence.NewInMemoryStore(time.Minute)
+	stale := []string{"/publishers", "/publishers/p1", "/persons/p2"}
+	for _, path := range stale {
+		if err := store.Set(cache.CreateKey(path), "stale", time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	invalidatePublishedEntries(store, catalogmodels.AcceptRecord{Decisions: []catalogmodels.AcceptDecision{
+		{EntryType: "publisher", EntryID: "p1", Decision: catalogmodels.AcceptDecisionPublish},
+		{EntryType: "person", EntryID: "p2", Decision: catalogmodels.AcceptDecisionLeaveOut},
+	}})
+
+	for i, path := range stale {
+		var got string
+		if kept := store.Get(cache.CreateKey(path), &got) == nil; kept != (i == 2) {
+			t.Errorf("%s cached = %v", path, kept)
+		}
+	}
 }

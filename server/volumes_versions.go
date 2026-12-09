@@ -299,7 +299,7 @@ func publishAcceptedVolume(c *gin.Context, id string, version int, base *int) {
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/reject [post]
-func rejectVolumeVersion(c *gin.Context) {
+func rejectVolumeVersion(c *gin.Context, store persistence.CacheStore) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
 	if !ok {
@@ -318,7 +318,7 @@ func rejectVolumeVersion(c *gin.Context) {
 		return
 	}
 	defer claim.release(c)
-	if handleRejectBundle(c, data.VersionRef{RecordID: id, Version: version}, req) {
+	if handleRejectBundle(c, store, data.VersionRef{RecordID: id, Version: version}, req) {
 		return
 	}
 
