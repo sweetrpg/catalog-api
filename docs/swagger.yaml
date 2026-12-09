@@ -1,6 +1,13 @@
 definitions:
   server.acceptVersionRequest:
     properties:
+      decisions:
+        description: |-
+          Decisions say what to do with each unpublished record the submission links to. They can't
+          be combined with fields or vetoes.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
       fields:
         description: |-
           Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
@@ -18,6 +25,15 @@ definitions:
     properties:
       value:
         type: string
+    type: object
+  server.cancelAcceptResponse:
+    properties:
+      published:
+        description: Published are the entries the accept had already published; they
+          stay published.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
     type: object
   server.catalogStatsResponse:
     properties:
@@ -116,6 +132,18 @@ definitions:
         description: Required is false when the caller needs no reservation to keep
           a draft.
         type: boolean
+    type: object
+  server.entryDecision:
+    properties:
+      comment:
+        type: string
+      decision:
+        description: Decision is publish, leave_out, reject_return, or reject_remove.
+        type: string
+      id:
+        type: string
+      type:
+        type: string
     type: object
   server.listedDraft:
     properties:
@@ -1851,6 +1879,42 @@ paths:
       tags:
       - volumes
   /volumes/{id}/versions/{version}/accept:
+    delete:
+      description: editor/admin only. Refused once the volume is published, or once
+        live images may have been overwritten.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.cancelAcceptResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished volume accept
+      tags:
+      - volumes
     post:
       consumes:
       - application/json

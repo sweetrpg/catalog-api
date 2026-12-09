@@ -12,24 +12,31 @@ import (
 	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
+// linkedEntry names a record a volume submission links to.
+type linkedEntry struct{ Type, ID string }
+
 // checkAcceptLinks refuses an accept that would link an unpublished or deleted record. Only links
 // the submission adds against its base count, less the vetoed and unselected ones. It writes the
 // response when it returns false.
 func checkAcceptLinks(c *gin.Context, submitted *vo.VolumeVersionVO, fields *[]string, vetoes removalVetoes) bool {
-	blocked, err := blockedLinks(c.Request.Context(), submitted, fields, vetoes)
+	entries, err := blockedLinks(c.Request.Context(), submitted, fields, vetoes)
 	if err != nil {
 		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
 		return false
 	}
-	if len(blocked) == 0 {
+	if len(entries) == 0 {
 		return true
+	}
+	var blocked []string
+	for _, e := range entries {
+		blocked = append(blocked, e.Type+" "+e.ID)
 	}
 	c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "decisions_required",
 		Message: "unpublished records: " + strings.Join(blocked, ", ")})
 	return false
 }
 
-func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]string, vetoes removalVetoes) ([]string, error) {
+func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]string, vetoes removalVetoes) ([]linkedEntry, error) {
 	// The version VO leaves unpublished links out, so read the stored ids.
 	links, err := data.VolumeVersionLinks(ctx, submitted.RecordID, submitted.Version)
 	if err != nil || links == nil {
@@ -49,7 +56,7 @@ func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]
 			base = stored
 		}
 	}
-	var blocked []string
+	var blocked []linkedEntry
 	for _, list := range []struct {
 		field             string
 		kind              referenceKind
@@ -72,7 +79,7 @@ func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]
 				return nil, err
 			}
 			if !found || deleted {
-				blocked = append(blocked, list.kind.name+" "+id)
+				blocked = append(blocked, linkedEntry{Type: list.kind.name, ID: id})
 			}
 		}
 	}
