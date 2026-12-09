@@ -18,7 +18,7 @@ import (
 	"github.com/sweetrpg/common.go/logging"
 )
 
-// A bundle accept publishes a new volume submission together with decisions on the unpublished records
+// A bundle accept publishes a volume submission together with decisions on the unpublished records
 // it links to. It is a resumable sequence: claim, copy files, publish entries, publish the volume
 // (the commit point), apply rejections, create contributions, release. Every step is safe to
 // repeat, and accepting again resumes the stored decisions.
@@ -67,12 +67,6 @@ func startBundle(c *gin.Context, submitted *vo.VolumeVersionVO, req acceptVersio
 	}
 	if string(submitted.State) != stateSubmitted {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: "version is not awaiting review"})
-		return nil, false
-	}
-	// An edit is published by a state write and then a pointer write, and nothing here can read the
-	// pointer to prove a resumed accept committed. A new volume proves it by being readable.
-	if submitted.BaseVersion != nil {
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "not_enabled", Message: "decisions apply only to a new volume; use vetoes"})
 		return nil, false
 	}
 	required, err := blockedLinks(ctx, submitted, nil, removalVetoes{})
@@ -127,14 +121,15 @@ func staleReview(c *gin.Context, message string) {
 }
 
 // decisionFits reports whether a decision applies to an entry whose first submission is in state.
-// Anything not open for review can only be left out. A returned entry can't be removed until the
-// data layer can do it.
+// A returned entry can also be removed; anything else not open for review can only be left out.
 func decisionFits(decision, state string) bool {
 	switch decision {
 	case catalogmodels.AcceptDecisionLeaveOut:
 		return true
-	case catalogmodels.AcceptDecisionPublish, catalogmodels.AcceptDecisionRejectReturn, catalogmodels.AcceptDecisionRejectRemove:
+	case catalogmodels.AcceptDecisionPublish, catalogmodels.AcceptDecisionRejectReturn:
 		return state == stateSubmitted
+	case catalogmodels.AcceptDecisionRejectRemove:
+		return state == stateSubmitted || state == stateReturned
 	}
 	return false
 }
@@ -175,18 +170,20 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("claim", nil) {
 		return
 	}
-	var staged promotion
-	// Once the volume is published its staged files are already live.
-	if string(submitted.State) == stateSubmitted {
-		var ok bool
-		if staged, ok = copyStaged(c, assetsClient, submitted, nil); !ok || !claim.renew(c) {
-			return
-		}
+	staged, ok := copyStaged(c, assetsClient, submitted, nil)
+	if !ok || !claim.renew(c) {
+		return
 	}
 	if !step("copy", nil) || !step("publish_entries", publishEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
-	accepted, conflicts, err := publishBundleVolume(ctx, submitted, reviewer, staged, bundle.Record)
+	// The data layer finishes an accept this bundle started and didn't complete.
+	accepted, conflicts, err := acceptWithVetoes(ctx, id, submitted.Version, nil, reviewer, staged, bundleVetoes(bundle.Record))
+	if errors.Is(err, data.ErrNoChangesAccepted) {
+		// Retrying can't succeed, so free the claims for a rejection or new decisions.
+		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
+		err = errors.Join(err, data.CancelBundle(context.WithoutCancel(ctx), ref, bundle.Token))
+	}
 	if !step("publish_volume", err) || !step("reject_entries", rejectEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
@@ -194,32 +191,18 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if submitted.BaseVersion == nil {
 		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
 	}
-	staged.deleteStaged(ctx, assetsClient, authz.Token(c))
+	// A resume copies the staged files again, so they go only once the bundle is finished. With
+	// credits missing they stay for that resume; assets-web's reclaim job removes leftovers.
 	if len(missing) == 0 {
 		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
-		if !step("finish", data.FinishBundle(ctx, ref, bundle.Token)) {
+		if !step("release", nil) || !step("finish", data.FinishBundle(ctx, ref, bundle.Token)) {
 			return
 		}
+		staged.deleteStaged(ctx, assetsClient, authz.Token(c))
 	}
 	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 	c.JSON(http.StatusOK, reviewVersionResponse{
 		Version: accepted.Version, State: string(accepted.State), Conflicts: conflicts, MissingCredits: missing})
-}
-
-// publishBundleVolume publishes the volume, unless an earlier attempt already has: the data layer
-// refuses to accept a version that is no longer submitted while the bundle claims it.
-// ponytail: a crash between the data layer's own state and pointer writes isn't repaired here;
-// that needs catalog-data.go to let the claim's holder repeat an accept.
-func publishBundleVolume(ctx context.Context, submitted *vo.VolumeVersionVO, reviewer string, staged promotion,
-	record catalogmodels.AcceptRecord) (*vo.VolumeVersionVO, []string, error) {
-	if string(submitted.State) != stateSubmitted {
-		published, err := data.GetVolume(ctx, submitted.RecordID)
-		if err == nil && published == nil {
-			err = data.ErrWrongState
-		}
-		return submitted, nil, err
-	}
-	return acceptWithVetoes(ctx, submitted.RecordID, submitted.Version, nil, reviewer, staged, bundleVetoes(record))
 }
 
 func publishEntries(ctx context.Context, record catalogmodels.AcceptRecord, reviewer string) error {
@@ -259,16 +242,21 @@ func rejectEntries(ctx context.Context, record catalogmodels.AcceptRecord, revie
 		if err != nil {
 			return err
 		}
-		if state != stateSubmitted {
-			continue // already applied
+		remove := d.Decision == catalogmodels.AcceptDecisionRejectRemove
+		// Any other state means the decision is already applied.
+		if state != stateSubmitted && (!remove || state != stateReturned) {
+			continue
 		}
 		var note *string
 		if d.Comment != "" {
 			note = &d.Comment
 		}
-		if d.Decision == catalogmodels.AcceptDecisionRejectReturn {
+		switch {
+		case !remove:
 			err = data.ReturnSubmission(ctx, d.EntryType, d.EntryID, version, reviewer, note)
-		} else {
+		case state == stateReturned:
+			err = data.RemoveReturnedSubmission(ctx, d.EntryType, d.EntryID, version, reviewer, note)
+		default:
 			err = kind.reject(ctx, d.EntryID, version, reviewer, note)
 		}
 		if err != nil {
