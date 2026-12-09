@@ -48,6 +48,8 @@ type reviewVersionResponse struct {
 	Kept *removalVetoes `json:"kept,omitempty"`
 	// MissingCredits are a new volume's credits that may not have saved; the volume is published.
 	MissingCredits []creditRequest `json:"missingCredits,omitempty"`
+	// CreditsIncomplete is set when saving credits failed, including a removal.
+	CreditsIncomplete bool `json:"creditsIncomplete,omitempty"`
 }
 
 // versionParam parses the :version path parameter, writing a 400 response and returning ok=false
@@ -210,7 +212,12 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
-	accepted, conflicts, err := acceptWithVetoes(c.Request.Context(), id, version, selectedFields, authz.Viewer(c), staged, req.Vetoes)
+	creditsChanged, err := editChangesCredits(c.Request.Context(), submitted)
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
+	accepted, conflicts, err := acceptWithVetoes(c.Request.Context(), id, version, submitted.BaseVersion != nil, selectedFields, authz.Viewer(c), staged, req.Vetoes)
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: accept failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
@@ -220,21 +227,19 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 	staged.deleteStaged(c.Request.Context(), assetsClient, authz.Token(c))
-	// A new volume's credits become contributions only now. Edits don't hold credits yet.
-	var missing []creditRequest
-	if submitted.BaseVersion == nil {
-		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
-	}
+	// Held credits become contributions only now.
+	missing, creditsErr := acceptedCredits(c, store, submitted, accepted, creditsChanged, selectedFields)
 
 	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 
 	logging.Logger.Info("acceptVolumeVersion: exit", "id", id, "version", version, "outcome", "ok", "conflicts", len(conflicts))
 	c.JSON(http.StatusOK, reviewVersionResponse{
-		Version:        accepted.Version,
-		State:          string(accepted.State),
-		Conflicts:      conflicts,
-		Kept:           req.Vetoes.kept(accepted),
-		MissingCredits: missing,
+		Version:           accepted.Version,
+		State:             string(accepted.State),
+		Conflicts:         conflicts,
+		Kept:              req.Vetoes.kept(accepted),
+		MissingCredits:    missing,
+		CreditsIncomplete: creditsErr != nil,
 	})
 }
 

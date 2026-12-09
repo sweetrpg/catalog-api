@@ -200,8 +200,13 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("copy", nil) || !step("publish_entries", publishEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
+	creditsChanged, err := editChangesCredits(ctx, submitted)
+	if err != nil {
+		fail("publish_volume", err)
+		return
+	}
 	// The data layer finishes an accept this bundle started and didn't complete.
-	accepted, conflicts, err := acceptWithVetoes(ctx, id, submitted.Version, nil, reviewer, staged, bundleVetoes(bundle.Record))
+	accepted, conflicts, err := acceptWithVetoes(ctx, id, submitted.Version, submitted.BaseVersion != nil, nil, reviewer, staged, bundleVetoes(bundle.Record))
 	if errors.Is(err, data.ErrNoChangesAccepted) {
 		// Retrying can't succeed, so free the claims for a rejection or new decisions.
 		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
@@ -210,13 +215,10 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("publish_volume", err) || !step("reject_entries", rejectEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
-	var missing []creditRequest
-	if submitted.BaseVersion == nil {
-		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
-	}
+	missing, creditsErr := acceptedCredits(c, store, submitted, accepted, creditsChanged, nil)
 	// A resume copies the staged files again, so they go only once the bundle is finished. With
 	// credits missing they stay for that resume; assets-web's reclaim job removes leftovers.
-	if len(missing) == 0 {
+	if creditsErr == nil {
 		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
 		if !step("release", nil) || !step("finish", data.FinishBundle(ctx, ref, bundle.Token)) {
 			return
@@ -225,7 +227,8 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	}
 	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 	c.JSON(http.StatusOK, reviewVersionResponse{
-		Version: accepted.Version, State: string(accepted.State), Conflicts: conflicts, MissingCredits: missing})
+		Version: accepted.Version, State: string(accepted.State), Conflicts: conflicts, MissingCredits: missing,
+		CreditsIncomplete: creditsErr != nil})
 }
 
 func publishEntries(ctx context.Context, record catalogmodels.AcceptRecord, reviewer string) error {
@@ -294,6 +297,14 @@ type cancelAcceptResponse struct {
 	Published []entryDecision `json:"published"`
 }
 
+// canCancel reports whether a plan can still be dropped: the volume is submitted, and it isn't an
+// accept of an edit with staged images, whose live images may already have changed.
+func canCancel(submitted *vo.VolumeVersionVO, record catalogmodels.AcceptRecord) bool {
+	// A rejection never touches live images.
+	hasStaged := rejectionOf(record) == nil && (submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0)
+	return string(submitted.State) == stateSubmitted && (submitted.BaseVersion == nil || !hasStaged)
+}
+
 // Cancel an unfinished bundle accept.
 //
 //	@Summary		Cancel an unfinished volume accept
@@ -308,15 +319,6 @@ type cancelAcceptResponse struct {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [delete]
 //	@Router			/volumes/{id}/versions/{version}/reject [delete]
-//
-// canCancel reports whether a plan can still be dropped: the volume is submitted, and it isn't an
-// accept of an edit with staged images, whose live images may already have changed.
-func canCancel(submitted *vo.VolumeVersionVO, record catalogmodels.AcceptRecord) bool {
-	// A rejection never touches live images.
-	hasStaged := rejectionOf(record) == nil && (submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0)
-	return string(submitted.State) == stateSubmitted && (submitted.BaseVersion == nil || !hasStaged)
-}
-
 func cancelBundleAccept(c *gin.Context) {
 	id := c.Param("id")
 	version, ok := versionParam(c)

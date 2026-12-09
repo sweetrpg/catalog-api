@@ -2496,6 +2496,12 @@ const docTemplate = `{
                 "format": {
                     "type": "string"
                 },
+                "licenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "notes": {
                     "type": "string"
                 },
@@ -2699,6 +2705,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "creditsIncomplete": {
+                    "description": "CreditsIncomplete is set when saving credits failed, including a removal.",
+                    "type": "boolean"
                 },
                 "kept": {
                     "description": "Kept lists the vetoed removals still on the published volume.",

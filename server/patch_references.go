@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -26,25 +27,32 @@ func addedIDs[T any](requested []string, existing []*T, id func(*T) string) []st
 }
 
 // checkPatchReferences refuses an edit that adds a link to a record that isn't published. It
-// writes the response when it returns false.
-func checkPatchReferences(c *gin.Context, existing *vo.VolumeVO, req patchVolumeRequest) bool {
-	err := patchReferencesError(c.Request.Context(), existing, req)
+// writes the response when it returns false. ownerID is the submitter of an edit held for review,
+// who may also link their own pending records and whose roles must be known; empty for a live edit.
+func checkPatchReferences(c *gin.Context, existing *vo.VolumeVO, req patchVolumeRequest, ownerID string) bool {
+	err := patchReferencesError(c.Request.Context(), existing, req, ownerID)
 	if err != nil {
 		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
 	}
 	return err == nil
 }
 
-func patchReferencesError(ctx context.Context, existing *vo.VolumeVO, req patchVolumeRequest) error {
+func patchReferencesError(ctx context.Context, existing *vo.VolumeVO, req patchVolumeRequest, ownerID string) error {
 	if req.PublisherIDs != nil {
 		added := addedIDs(*req.PublisherIDs, existing.Publishers, func(p *vo.PublisherVO) string { return p.ID })
-		if err := checkReferences(ctx, publisherReference, added, ""); err != nil {
+		if err := checkReferences(ctx, publisherReference, added, ownerID); err != nil {
 			return err
 		}
 	}
 	if req.StudioIDs != nil {
 		added := addedIDs(*req.StudioIDs, existing.Studios, func(s *vo.StudioVO) string { return s.ID })
-		if err := checkReferences(ctx, studioReference, added, ""); err != nil {
+		if err := checkReferences(ctx, studioReference, added, ownerID); err != nil {
+			return err
+		}
+	}
+	if req.LicenseIDs != nil {
+		added := addedIDs(*req.LicenseIDs, existing.Licenses, func(l *vo.LicenseVO) string { return l.ID })
+		if err := checkReferences(ctx, licenseReference, added, ownerID); err != nil {
 			return err
 		}
 	}
@@ -55,14 +63,23 @@ func patchReferencesError(ctx context.Context, existing *vo.VolumeVO, req patchV
 	if err != nil {
 		return err
 	}
-	var persons []string
+	var persons, roles []string
 	for _, credit := range *req.Credits {
+		if credit.PersonID == "" || credit.ContributionType == "" {
+			return fmt.Errorf("%w: a credit needs personId and contributionType", errBadValue)
+		}
 		persons = append(persons, credit.PersonID)
+		if !slices.ContainsFunc(contributions, func(c *vo.ContributionVO) bool { return c.Role == credit.ContributionType }) {
+			roles = append(roles, credit.ContributionType)
+		}
 	}
 	added := slices.DeleteFunc(persons, func(id string) bool {
 		return slices.ContainsFunc(contributions, func(c *vo.ContributionVO) bool { return c.Person != nil && c.Person.ID == id })
 	})
-	return checkReferences(ctx, personReference, added, "")
+	if err := checkReferences(ctx, personReference, added, ownerID); err != nil || ownerID == "" {
+		return err
+	}
+	return checkVocabulary(ctx, "", nil, roles)
 }
 
 // refuseDeletedAdditions stops a link route adding volumes to a soft-deleted record. Removing
