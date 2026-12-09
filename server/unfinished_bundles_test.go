@@ -67,7 +67,7 @@ func TestQueueListsAnUnfinishedRejectionAsAReject(t *testing.T) {
 		rejectBody(rejectReturn, publisher, "reject_return", person, "reject_remove"))
 
 	item, _ := queueItem(t, volume)
-	if item.Action != "reject" || item.Mode != rejectReturn || item.CanCancel {
+	if item.Action != "reject" || item.Mode != rejectReturn || item.CanCancel || len(item.Decisions) != 2 {
 		t.Fatalf("item = %+v", item)
 	}
 }

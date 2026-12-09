@@ -2847,16 +2847,13 @@ const docTemplate = `{
                     }
                 },
                 "mode": {
-                    "description": "Mode and Note are the rejection's mode and note; empty for an accept.",
+                    "description": "Mode (\"return\" or \"remove\") and Note are the rejection's; empty for an accept.",
                     "type": "string"
                 },
                 "note": {
                     "type": "string"
                 },
                 "record_id": {
-                    "type": "string"
-                },
-                "started_at": {
                     "type": "string"
                 },
                 "started_by": {

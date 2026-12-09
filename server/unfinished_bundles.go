@@ -2,8 +2,8 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
@@ -19,11 +19,10 @@ type unfinishedBundleVO struct {
 	State    string `json:"state"`
 	// Action is "accept" or "reject"; resume by POSTing that action on the version.
 	Action string `json:"action"`
-	// Mode and Note are the rejection's mode and note; empty for an accept.
+	// Mode ("return" or "remove") and Note are the rejection's; empty for an accept.
 	Mode      string                         `json:"mode,omitempty"`
 	Note      string                         `json:"note,omitempty"`
 	StartedBy string                         `json:"started_by"`
-	StartedAt time.Time                      `json:"started_at"`
 	Decisions []catalogmodels.AcceptDecision `json:"decisions"`
 	// CanCancel is true while the volume is still submitted, when DELETE on the action drops the plan.
 	CanCancel bool `json:"can_cancel"`
@@ -41,7 +40,13 @@ func toUnfinishedVO(b *data.UnfinishedBundle) unfinishedBundleVO {
 		CanCancel: b.State == catalogmodels.VersionStateSubmitted,
 	}
 	if r := rejectionOf(b.Record); r != nil {
-		vo.Action, vo.Mode, vo.Note = "reject", r.Decision, r.Comment
+		vo.Action, vo.Mode, vo.Note = "reject", rejectRemove, r.Comment
+		if r.Decision == catalogmodels.AcceptDecisionRejectReturn {
+			vo.Mode = rejectReturn
+		}
+		// The volume's own decision is the marker, already reported as Action and Mode.
+		vo.Decisions = slices.DeleteFunc(slices.Clone(b.Record.Decisions),
+			func(d catalogmodels.AcceptDecision) bool { return d.EntryType == recordTypeVolume })
 	}
 	return vo
 }
