@@ -180,7 +180,7 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("copy", nil) || !step("publish_entries", publishEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
-	accepted, conflicts, err := acceptWithVetoes(ctx, id, submitted.Version, nil, reviewer, staged, bundleVetoes(bundle.Record))
+	accepted, conflicts, err := publishBundleVolume(ctx, submitted, reviewer, staged, bundle.Record)
 	if !step("publish_volume", err) || !step("reject_entries", rejectEntries(ctx, bundle.Record, reviewer)) {
 		return
 	}
@@ -200,17 +200,39 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 		Version: accepted.Version, State: string(accepted.State), Conflicts: conflicts, MissingCredits: missing})
 }
 
+// publishBundleVolume publishes the volume, unless an earlier attempt already has: the data layer
+// refuses to accept a version that is no longer submitted while the bundle claims it.
+// ponytail: a crash between the data layer's own state and pointer writes isn't repaired here;
+// that needs catalog-data.go to let the claim's holder repeat an accept.
+func publishBundleVolume(ctx context.Context, submitted *vo.VolumeVersionVO, reviewer string, staged promotion,
+	record catalogmodels.AcceptRecord) (*vo.VolumeVersionVO, []string, error) {
+	if string(submitted.State) != stateSubmitted {
+		published, err := data.GetVolume(ctx, submitted.RecordID)
+		if err == nil && published == nil {
+			err = data.ErrWrongState
+		}
+		return submitted, nil, err
+	}
+	return acceptWithVetoes(ctx, submitted.RecordID, submitted.Version, nil, reviewer, staged, bundleVetoes(record))
+}
+
 func publishEntries(ctx context.Context, record catalogmodels.AcceptRecord, reviewer string) error {
 	for _, d := range record.Decisions {
 		if d.Decision != catalogmodels.AcceptDecisionPublish {
 			continue
+		}
+		found, _, err := linkKinds[d.EntryType].published(ctx, d.EntryID)
+		if err != nil {
+			return err
+		}
+		if found {
+			continue // already applied
 		}
 		kind := entryKinds[d.EntryType]
 		version, _, err := kind.first(ctx, d.EntryID)
 		if err != nil {
 			return err
 		}
-		// Accepting an already published first version changes nothing.
 		if err := kind.publish(ctx, d.EntryID, version, reviewer); err != nil {
 			return err
 		}
