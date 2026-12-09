@@ -44,6 +44,10 @@ func handleBundle(c *gin.Context, assetsClient *assets.Client, store persistence
 		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
 		return true
 	}
+	if bundle != nil && rejectionOf(bundle.Record) != nil {
+		writeDataError(c, data.ErrReviewInProgress, http.StatusConflict, "accept_failed")
+		return true
+	}
 	if bundle == nil {
 		if len(req.Decisions) == 0 {
 			return false
@@ -74,27 +78,40 @@ func startBundle(c *gin.Context, submitted *vo.VolumeVersionVO, req acceptVersio
 		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
 		return nil, false
 	}
-	record := catalogmodels.AcceptRecord{}
-	var claimed []data.EntryRef
-	for _, entry := range required {
-		i := slices.IndexFunc(req.Decisions, func(d entryDecision) bool { return d.Type == entry.Type && d.ID == entry.ID })
-		if i < 0 {
+	record, claimed, ok := planDecisions(c, required, req.Decisions, "")
+	if !ok {
+		return nil, false
+	}
+	return claimBundle(c, submitted, record, claimed)
+}
+
+// planDecisions matches the request against the entries that need a decision and returns what to
+// store and claim. An entry without one gets missing, or is refused when missing is empty. It
+// writes the response when ok is false.
+func planDecisions(c *gin.Context, entries []linkedEntry, decisions []entryDecision, missing string) (
+	record catalogmodels.AcceptRecord, claimed []data.EntryRef, ok bool) {
+	ctx := c.Request.Context()
+	used := 0
+	for _, entry := range entries {
+		d := entryDecision{Type: entry.Type, ID: entry.ID, Decision: missing}
+		if i := slices.IndexFunc(decisions, func(d entryDecision) bool { return d.Type == entry.Type && d.ID == entry.ID }); i >= 0 {
+			d, used = decisions[i], used+1
+		} else if missing == "" {
 			c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "decisions_required", Message: "no decision for " + entry.Type + " " + entry.ID})
-			return nil, false
+			return record, nil, false
 		}
-		d := req.Decisions[i]
 		version, state, err := entryKinds[entry.Type].first(ctx, entry.ID)
 		if err != nil {
 			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
-			return nil, false
+			return record, nil, false
 		}
 		if !decisionFits(d.Decision, state) {
 			staleReview(c, d.Decision+" no longer fits "+entry.Type+" "+entry.ID)
-			return nil, false
+			return record, nil, false
 		}
 		if d.Decision == catalogmodels.AcceptDecisionRejectReturn {
 			if _, ok := rejectMode(c, rejectReturn); !ok {
-				return nil, false
+				return record, nil, false
 			}
 		}
 		if d.Decision != catalogmodels.AcceptDecisionLeaveOut {
@@ -103,12 +120,16 @@ func startBundle(c *gin.Context, submitted *vo.VolumeVersionVO, req acceptVersio
 		record.Decisions = append(record.Decisions, catalogmodels.AcceptDecision{
 			EntryType: d.Type, EntryID: d.ID, Decision: d.Decision, Comment: d.Comment})
 	}
-	if len(req.Decisions) != len(required) {
+	if used != len(decisions) {
 		staleReview(c, "a decision names a record that needs none")
-		return nil, false
+		return record, nil, false
 	}
+	return record, claimed, true
+}
+
+func claimBundle(c *gin.Context, submitted *vo.VolumeVersionVO, record catalogmodels.AcceptRecord, claimed []data.EntryRef) (*data.Bundle, bool) {
 	ref := data.VersionRef{RecordID: submitted.RecordID, Version: submitted.Version}
-	token, err := data.StartBundle(ctx, ref, claimed, record, authz.Viewer(c))
+	token, err := data.StartBundle(c.Request.Context(), ref, claimed, record, authz.Viewer(c))
 	if err != nil {
 		writeDataError(c, err, http.StatusInternalServerError, "accept_failed")
 		return nil, false
@@ -284,6 +305,7 @@ type cancelAcceptResponse struct {
 //	@Failure		409		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [delete]
+//	@Router			/volumes/{id}/versions/{version}/reject [delete]
 func cancelBundleAccept(c *gin.Context) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
@@ -312,19 +334,23 @@ func cancelBundleAccept(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed"})
 		return
 	}
-	hasStaged := submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0
+	// A rejection never touches live images.
+	hasStaged := rejectionOf(bundle.Record) == nil && (submitted.StagedCoverAssetId != nil || len(submitted.StagedSampleAssetIds) > 0)
 	if string(submitted.State) != stateSubmitted || (submitted.BaseVersion != nil && hasStaged) {
 		c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "cannot_cancel", Message: "this accept can only be completed"})
 		return
 	}
 	published := []entryDecision{}
 	for _, d := range bundle.Record.Decisions {
+		if d.Decision != catalogmodels.AcceptDecisionPublish {
+			continue
+		}
 		found, _, err := linkKinds[d.EntryType].published(ctx, d.EntryID)
 		if err != nil {
 			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
 			return
 		}
-		if d.Decision == catalogmodels.AcceptDecisionPublish && found {
+		if found {
 			published = append(published, entryDecision{Type: d.EntryType, ID: d.EntryID, Decision: d.Decision})
 		}
 	}
