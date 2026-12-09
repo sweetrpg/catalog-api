@@ -15,6 +15,7 @@ import (
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
 )
 
@@ -25,6 +26,9 @@ type acceptVersionRequest struct {
 	Fields *[]string `json:"fields"`
 	// Vetoes are link changes to refuse: removals to keep, or additions to leave off.
 	Vetoes removalVetoes `json:"vetoes"`
+	// Decisions say what to do with each unpublished record the submission links to. They can't
+	// be combined with fields or vetoes.
+	Decisions []entryDecision `json:"decisions,omitempty"`
 }
 
 type rejectVersionRequest struct {
@@ -174,6 +178,10 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
+	if handleBundle(c, assetsClient, store, claim, submitted, req) {
+		return
+	}
+
 	// Checked before any file is copied: copying overwrites the live images.
 	if string(submitted.State) != string(catalogmodels.VersionStateSubmitted) {
 		logging.Logger.Warn("acceptVolumeVersion: not pending", "id", id, "version", version, "state", submitted.State)
@@ -191,32 +199,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
-	// Staged edit-session assets ride along with the submission as a whole rather than being a
-	// selectable field - see design.md's "Staged edit-session assets ride on the submitted
-	// version as separate staged fields". Moving them here keeps AcceptVolumeVersion Mongo-only.
-	var stagedCoverID string
-	if submitted.StagedCoverAssetId != nil {
-		stagedCoverID = *submitted.StagedCoverAssetId
-	}
-	// Copy only what the accept will apply: an unselected or conflicted image must not
-	// overwrite the live file.
-	applyCover, applySamples, err := data.StagedImagesToApply(c.Request.Context(), id, version, selectedFields)
-	if err != nil {
-		logging.Logger.Error("acceptVolumeVersion: staged image check failed", "id", id, "version", version, "error", err)
-		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
-		return
-	}
-	sampleStagedIDs := submitted.StagedSampleAssetIds
-	if !applyCover {
-		stagedCoverID = ""
-	}
-	if !applySamples {
-		sampleStagedIDs = nil
-	}
-	staged := newPromotion(id, stagedCoverID, sampleStagedIDs)
-	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+	staged, ok := copyStaged(c, assetsClient, submitted, selectedFields)
+	if !ok {
 		return
 	}
 	if !claim.renew(c) {
@@ -239,18 +223,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		missing = publishCredits(c, store, id, requestedCredits(accepted.PendingCredits), submitted.SubmittedBy)
 	}
 
-	if volumeEventPublisher != nil {
-		result, err := data.GetVolume(c.Request.Context(), id)
-		if err == nil && result != nil {
-			publish := volumeEventPublisher.PublishEntityUpdated
-			if publishAction(submitted.BaseVersion) == "created" {
-				publish = volumeEventPublisher.PublishEntityCreated
-			}
-			publish(c.Request.Context(), "volume", id, accepted.Version, map[string]interface{}{
-				"title": result.Title,
-			})
-		}
-	}
+	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 
 	logging.Logger.Info("acceptVolumeVersion: exit", "id", id, "version", version, "outcome", "ok", "conflicts", len(conflicts))
 	c.JSON(http.StatusOK, reviewVersionResponse{
@@ -260,6 +233,52 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		Kept:           req.Vetoes.kept(accepted),
 		MissingCredits: missing,
 	})
+}
+
+// copyStaged copies the staged files an accept will apply to their live ids. Staged edit-session
+// assets ride with the submission as a whole, and an unselected or conflicted image must not
+// overwrite the live file. It writes the response when ok is false.
+func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, bool) {
+	id := submitted.RecordID
+	var coverID string
+	if submitted.StagedCoverAssetId != nil {
+		coverID = *submitted.StagedCoverAssetId
+	}
+	applyCover, applySamples, err := data.StagedImagesToApply(c.Request.Context(), id, submitted.Version, fields)
+	if err != nil {
+		logging.Logger.Error("copyStaged: staged image check failed", "id", id, "version", submitted.Version, "error", err)
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		return promotion{}, false
+	}
+	sampleIDs := submitted.StagedSampleAssetIds
+	if !applyCover {
+		coverID = ""
+	}
+	if !applySamples {
+		sampleIDs = nil
+	}
+	staged := newPromotion(id, coverID, sampleIDs)
+	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+		return promotion{}, false
+	}
+	return staged, true
+}
+
+func publishAcceptedVolume(c *gin.Context, id string, version int, base *int) {
+	if volumeEventPublisher == nil {
+		return
+	}
+	result, err := data.GetVolume(c.Request.Context(), id)
+	if err != nil || result == nil {
+		return
+	}
+	publish := volumeEventPublisher.PublishEntityUpdated
+	if publishAction(base) == "created" {
+		publish = volumeEventPublisher.PublishEntityCreated
+	}
+	publish(c.Request.Context(), "volume", id, version, map[string]interface{}{"title": result.Title})
 }
 
 // Reject a submitted version in full.

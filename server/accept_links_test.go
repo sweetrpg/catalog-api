@@ -36,6 +36,10 @@ func TestAcceptOfAnEditChecksOnlyTheLinksItAdds(t *testing.T) {
 	}
 	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version.Version) + "/accept"
 
+	decisions := map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": *pending, "decision": "publish"}}}
+	if rec := doPost(t, editor, path, decisions); rec.Code != http.StatusBadRequest {
+		t.Fatalf("decisions on an edit = %d, body: %s", rec.Code, rec.Body.String())
+	}
 	if rec := doPost(t, editor, path, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("accept all = %d, body: %s", rec.Code, rec.Body.String())
 	}
