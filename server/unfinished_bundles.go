@@ -9,6 +9,8 @@ import (
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
+	"github.com/sweetrpg/common.go/logging"
 )
 
 // unfinishedBundleVO is one accept or rejection that stopped partway. The plan token is left out:
@@ -24,7 +26,7 @@ type unfinishedBundleVO struct {
 	Note      string                         `json:"note,omitempty"`
 	StartedBy string                         `json:"started_by"`
 	Decisions []catalogmodels.AcceptDecision `json:"decisions"`
-	// CanCancel is true while the volume is still submitted, when DELETE on the action drops the plan.
+	// CanCancel is true when DELETE on the action drops the plan.
 	CanCancel bool `json:"can_cancel"`
 }
 
@@ -33,11 +35,11 @@ type unfinishedBundlesResponse struct {
 	Total int64                `json:"total"`
 }
 
-func toUnfinishedVO(b *data.UnfinishedBundle) unfinishedBundleVO {
+func toUnfinishedVO(b *data.UnfinishedBundle, submitted *vo.VolumeVersionVO) unfinishedBundleVO {
 	vo := unfinishedBundleVO{
 		RecordID: b.RecordID, Version: b.Version, State: string(b.State), Action: "accept",
 		StartedBy: b.By, Decisions: b.Record.Decisions,
-		CanCancel: b.State == catalogmodels.VersionStateSubmitted,
+		CanCancel: canCancel(submitted, b.Record),
 	}
 	if r := rejectionOf(b.Record); r != nil {
 		vo.Action, vo.Mode, vo.Note = "reject", rejectRemove, r.Comment
@@ -54,7 +56,7 @@ func toUnfinishedVO(b *data.UnfinishedBundle) unfinishedBundleVO {
 // List unfinished review plans.
 //
 //	@Summary		List accepts and rejections that stopped partway
-//	@Description	Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it while the volume is still submitted.
+//	@Description	Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it when can_cancel is true.
 //	@Tags			volumes
 //	@Produce		json
 //	@Param			start	query		int	false	"Offset"
@@ -77,8 +79,16 @@ func listUnfinishedBundles(c *gin.Context) {
 		return
 	}
 	items := make([]unfinishedBundleVO, 0, len(found))
+	// ponytail: one version read per item, at most a page of them; have the data layer return the
+	// staged fields if this list ever gets long.
 	for _, b := range found {
-		items = append(items, toUnfinishedVO(b))
+		submitted, err := data.GetVolumeVersion(c.Request.Context(), b.RecordID, b.Version, internalReader)
+		if err != nil || submitted == nil {
+			logging.Logger.Error("listUnfinishedBundles: version read failed", "id", b.RecordID, "version", b.Version, "error", err)
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed"})
+			return
+		}
+		items = append(items, toUnfinishedVO(b, submitted))
 	}
 	c.JSON(http.StatusOK, unfinishedBundlesResponse{Items: items, Total: total})
 }

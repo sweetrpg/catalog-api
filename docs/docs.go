@@ -519,7 +519,7 @@ const docTemplate = `{
         },
         "/review-queue/unfinished": {
             "get": {
-                "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it while the volume is still submitted.",
+                "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it when can_cancel is true.",
                 "produces": [
                     "application/json"
                 ],
@@ -2837,7 +2837,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "can_cancel": {
-                    "description": "CanCancel is true while the volume is still submitted, when DELETE on the action drops the plan.",
+                    "description": "CanCancel is true when DELETE on the action drops the plan.",
                     "type": "boolean"
                 },
                 "decisions": {

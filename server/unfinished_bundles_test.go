@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,6 +70,24 @@ func TestQueueListsAnUnfinishedRejectionAsAReject(t *testing.T) {
 	item, _ := queueItem(t, volume)
 	if item.Action != "reject" || item.Mode != rejectReturn || item.CanCancel || len(item.Decisions) != 2 {
 		t.Fatalf("item = %+v", item)
+	}
+}
+
+func TestQueueDoesNotOfferToCancelAnEditWithAStagedCover(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	volume := seedVolume(t, "Queue Cover")
+	staged := "queue-cover-staged"
+	seedStagedAsset(t, deps, "cover-staged", staged, []byte("cover-bytes"))
+	publisher, version := seedPublisherEdit(t, volume.ID, "Queue Cover Done", &staged)
+	stopAfter(t, "publish_entries")
+	path := "/volumes/" + volume.ID + "/versions/" + strconv.Itoa(version) + "/accept"
+	doPost(t, deps.Router, path, map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": publisher, "decision": "leave_out"}}})
+
+	if item, _ := queueItem(t, volume.ID); item.CanCancel {
+		t.Fatalf("item = %+v", item)
+	}
+	if rec := doRequest(t, deps.Router, http.MethodDelete, path, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("cancel = %d, body: %s", rec.Code, rec.Body.String())
 	}
 }
 

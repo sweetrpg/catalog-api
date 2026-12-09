@@ -415,8 +415,7 @@ definitions:
           on the version.
         type: string
       can_cancel:
-        description: CanCancel is true while the volume is still submitted, when DELETE
-          on the action drops the plan.
+        description: CanCancel is true when DELETE on the action drops the plan.
         type: boolean
       decisions:
         items:
@@ -1125,8 +1124,8 @@ paths:
   /review-queue/unfinished:
     get:
       description: Volume submissions whose accept or rejection holds claims, oldest
-        first. Reviewers resume one by repeating its action, or cancel it while the
-        volume is still submitted.
+        first. Reviewers resume one by repeating its action, or cancel it when can_cancel
+        is true.
       parameters:
       - description: Offset
         in: query
