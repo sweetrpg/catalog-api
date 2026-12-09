@@ -35,6 +35,9 @@ type rejectVersionRequest struct {
 	Note string `json:"note"`
 	// Mode is "return" (the submitter revises it) or "remove". Required while gating is on.
 	Mode string `json:"mode"`
+	// Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or
+	// reject_remove. Required while gating is on.
+	Decisions []entryDecision `json:"decisions"`
 }
 
 type reviewVersionResponse struct {
@@ -307,6 +310,15 @@ func rejectVolumeVersion(c *gin.Context) {
 	var req rejectVersionRequest
 	if err := c.ShouldBindJSON(&req); err != nil && err.Error() != "EOF" {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		return
+	}
+
+	claim, ok := claimVolume(c, id)
+	if !ok {
+		return
+	}
+	defer claim.release(c)
+	if handleRejectBundle(c, data.VersionRef{RecordID: id, Version: version}, req) {
 		return
 	}
 
