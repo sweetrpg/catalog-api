@@ -150,8 +150,13 @@ func seedPublisherEdit(t *testing.T, volumeID, title string, stagedCover *string
 	if err != nil {
 		t.Fatal(err)
 	}
-	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(t.Context(), volumeID,
-		&vo.VolumeVO{Title: title, Publishers: []*vo.PublisherVO{{ID: *pending}}}, bundleOwner, stagedCover, nil)
+	// Start from the live record, so only what's set here counts as a change.
+	proposed, err := data.GetVolume(t.Context(), volumeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed.Title, proposed.Publishers = title, []*vo.PublisherVO{{ID: *pending}}
+	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(t.Context(), volumeID, proposed, bundleOwner, stagedCover, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
