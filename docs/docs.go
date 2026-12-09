@@ -2094,7 +2094,7 @@ const docTemplate = `{
                     }
                 },
                 "vetoes": {
-                    "description": "Vetoes are removals to refuse on a volume edit, or persons to leave off a new volume.",
+                    "description": "Vetoes are link changes to refuse: removals to keep, or additions to leave off.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/server.removalVetoes"
@@ -2414,7 +2414,25 @@ const docTemplate = `{
         "server.removalVetoes": {
             "type": "object",
             "properties": {
+                "addedLicenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "addedPersonIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "addedPublisherIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "addedStudioIds": {
                     "type": "array",
                     "items": {
                         "type": "string"
