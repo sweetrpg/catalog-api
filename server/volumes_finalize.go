@@ -119,7 +119,7 @@ func finalizeVolumeSession(
 	if isEditor {
 		logging.Logger.Info("finalizeVolumeSession: editor path", "userId", userID, "volumeId", volumeID)
 		// Before any copy: a refused edit must not have overwritten the live images.
-		if !checkPatchReferences(c, existing, req) {
+		if !checkPatchReferences(c, existing, req, "") {
 			return
 		}
 		staged := newPromotion(volumeID, session.StagedCoverAssetId, session.SampleAssetIds)
@@ -166,6 +166,9 @@ func finalizeVolumeSession(
 	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn && !underPendingCap(c, userID) {
 		return
 	}
+	if !checkPatchReferences(c, existing, req, userID) {
+		return
+	}
 
 	// The staged cover/samples ride along on the submitted version as StagedCoverAssetId/
 	// StagedSampleAssetIds rather than being promoted now - see design.md's "Staged edit-session
@@ -189,6 +192,7 @@ func finalizeVolumeSession(
 		}
 		updated.Tags = tags
 	}
+	applyLinks(&updated, req)
 	updated.UpdatedBy = userID
 
 	var stagedCoverAssetId *string
@@ -199,7 +203,8 @@ func finalizeVolumeSession(
 	var version *vo.VolumeVersionVO
 	err = submitVolume(c, session.ReservationID, volumeID, func(ctx context.Context) (string, int, error) {
 		var err error
-		version, err = data.CreateSubmittedVolumeVersionWithStagedAssets(ctx, volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
+		version, err = data.CreateSubmittedVolumeEdit(ctx, volumeID, &updated, userID, stagedCoverAssetId,
+			session.SampleAssetIds, submittedCredits(req))
 		if err != nil || version == nil {
 			return "", 0, err
 		}

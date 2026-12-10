@@ -34,17 +34,13 @@ func (v removalVetoes) empty() bool {
 		len(v.AddedPublisherIDs)+len(v.AddedStudioIDs)+len(v.AddedLicenseIDs) == 0
 }
 
-// check refuses vetoes that can't mean anything: blank names, a removal veto on a new volume, or
-// a person veto on an edit (edits don't hold added credits yet).
+// check refuses vetoes that can't mean anything: blank names, or a removal veto on a new volume.
 func (v removalVetoes) check(submitted *vo.VolumeVersionVO) error {
 	if v.empty() {
 		return nil
 	}
 	if submitted.BaseVersion == nil && len(v.PublisherIDs)+len(v.StudioIDs)+len(v.LicenseIDs)+len(v.Credits) > 0 {
 		return errors.New("a new volume removes nothing")
-	}
-	if submitted.BaseVersion != nil && len(v.AddedPersonIDs) > 0 {
-		return errors.New("only a new volume's persons can be vetoed")
 	}
 	if slices.Contains(slices.Concat(v.PublisherIDs, v.StudioIDs, v.LicenseIDs, v.AddedPersonIDs,
 		v.AddedPublisherIDs, v.AddedStudioIDs, v.AddedLicenseIDs), "") ||
@@ -122,9 +118,10 @@ func (v removalVetoes) kept(published *vo.VolumeVersionVO) *removalVetoes {
 	return &out
 }
 
-// acceptWithVetoes accepts a volume version, reviewing its links only when something is vetoed.
-func acceptWithVetoes(ctx context.Context, id string, version int, fields []string, reviewer string, staged promotion, vetoes removalVetoes) (*vo.VolumeVersionVO, []string, error) {
-	if vetoes.empty() {
+// acceptWithVetoes accepts a volume version. An edit's links and credits merge against its base,
+// as do a new volume's when something is vetoed.
+func acceptWithVetoes(ctx context.Context, id string, version int, edit bool, fields []string, reviewer string, staged promotion, vetoes removalVetoes) (*vo.VolumeVersionVO, []string, error) {
+	if vetoes.empty() && !edit {
 		return data.AcceptVolumeVersion(ctx, id, version, fields, reviewer, nil, staged.coverID, staged.sampleIDs)
 	}
 	links, err := vetoes.linkReview(ctx, id)

@@ -14,6 +14,7 @@ import (
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 	modelcore "github.com/sweetrpg/model-core.go/models"
 	"go.mongodb.org/mongo-driver/bson"
 )
@@ -211,6 +212,16 @@ func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, er
 		}
 		changes["tags"] = tags
 	}
+	for field, ids := range map[string]*[]string{
+		"publisher_ids": req.PublisherIDs, "studio_ids": req.StudioIDs, "license_ids": req.LicenseIDs,
+	} {
+		if ids != nil {
+			changes[field] = *ids
+		}
+	}
+	if req.Credits != nil {
+		changes["pending_credits"] = pendingCredits(*req.Credits)
+	}
 	if session.StagedCoverAssetId != "" {
 		changes["staged_cover_asset_id"] = session.StagedCoverAssetId
 	}
@@ -218,6 +229,26 @@ func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, er
 		changes["staged_sample_asset_ids"] = session.SampleAssetIds
 	}
 	return changes, nil
+}
+
+// checkResubmittedLinks applies a submitter edit's reference rules to a session being
+// resubmitted. It writes the response when it returns false.
+func checkResubmittedLinks(c *gin.Context, session *editsession.Session) bool {
+	req, err := fieldsToPatchRequest(session.Fields)
+	if err != nil {
+		writeDataError(c, err, http.StatusBadRequest, "invalid_session")
+		return false
+	}
+	existing, err := data.GetVolume(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return false
+	}
+	// A volume that was never published has no links yet, so every one is checked.
+	if existing == nil {
+		existing = &vo.VolumeVO{ID: c.Param("id")}
+	}
+	return checkPatchReferences(c, existing, req, authz.Viewer(c))
 }
 
 // Resubmit a returned volume version.
@@ -263,6 +294,9 @@ func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSess
 		}
 		if changes, err = sessionChanges(sessionKey, session); err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_session")
+			return
+		}
+		if !checkResubmittedLinks(c, session) {
 			return
 		}
 	}

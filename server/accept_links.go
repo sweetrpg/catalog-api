@@ -43,11 +43,7 @@ func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]
 		return nil, err
 	}
 	base := &data.StoredVolumeLinks{}
-	var persons []string
-	if submitted.BaseVersion == nil {
-		// Only a new volume's credits are published at accept.
-		persons = links.PendingPersonIDs
-	} else {
+	if submitted.BaseVersion != nil {
 		stored, err := data.VolumeVersionLinks(ctx, submitted.RecordID, *submitted.BaseVersion)
 		if err != nil {
 			return nil, err
@@ -65,7 +61,7 @@ func blockedLinks(ctx context.Context, submitted *vo.VolumeVersionVO, fields *[]
 		{"publisher_ids", publisherReference, links.PublisherIDs, base.PublisherIDs, vetoes.AddedPublisherIDs},
 		{"studio_ids", studioReference, links.StudioIDs, base.StudioIDs, vetoes.AddedStudioIDs},
 		{"license_ids", licenseReference, links.LicenseIDs, base.LicenseIDs, vetoes.AddedLicenseIDs},
-		{"credits", personReference, persons, nil, vetoes.AddedPersonIDs},
+		{"credits", personReference, links.PendingPersonIDs, nil, vetoes.AddedPersonIDs},
 	} {
 		if fields != nil && submitted.BaseVersion != nil && !slices.Contains(*fields, list.field) {
 			continue

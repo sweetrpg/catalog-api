@@ -179,6 +179,10 @@ definitions:
         type: string
       format:
         type: string
+      licenseIds:
+        items:
+          type: string
+        type: array
       notes:
         type: string
       properties:
@@ -322,6 +326,10 @@ definitions:
         items:
           type: string
         type: array
+      creditsIncomplete:
+        description: CreditsIncomplete is set when saving credits failed, including
+          a removal.
+        type: boolean
       kept:
         allOf:
         - $ref: '#/definitions/server.removalVetoes'
