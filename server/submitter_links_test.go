@@ -98,7 +98,9 @@ func TestSubmitterEditCreditingTheirPendingPersonNeedsADecision(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The title keeps something to accept when the credit is left out.
 			rec := doPatch(t, submitter, "/volumes/"+seed.ID, map[string]any{
+				"title":   "Retitled " + decision,
 				"credits": []map[string]string{{"personId": *person, "contributionType": "Author"}},
 			})
 			if rec.Code != http.StatusAccepted {
