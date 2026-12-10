@@ -162,7 +162,8 @@ func TestSubmitterFinalizeHoldsLinks(t *testing.T) {
 	}
 }
 
-func TestRejectingAnEditDecidesItsPendingCreditedPerson(t *testing.T) {
+// An edit's entries are decided in a combined review, so rejecting one leaves them in review.
+func TestRejectingAnEditLeavesItsPendingCreditedPersonInReview(t *testing.T) {
 	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
 	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
 	editor := newTestRouter(t, []string{authz.RoleEditor})
@@ -179,19 +180,19 @@ func TestRejectingAnEditDecidesItsPendingCreditedPerson(t *testing.T) {
 	}
 	path := "/volumes/" + seed.ID + "/versions/2/reject"
 
-	rec = doPost(t, editor, path, map[string]any{"mode": rejectRemove})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "decisions_required") {
-		t.Fatalf("reject without decisions = %d, body: %s", rec.Code, rec.Body.String())
-	}
 	rec = doPost(t, editor, path, map[string]any{"mode": rejectRemove, "decisions": []map[string]string{
 		{"type": "person", "id": *person, "decision": "reject_remove"},
 	}})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "stale_review") {
+		t.Fatalf("reject with decisions = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	rec = doPost(t, editor, path, map[string]any{"mode": rejectRemove})
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reject status = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	if state := entryState(t, "person", *person); state != "rejected" {
-		t.Errorf("person = %s, want rejected", state)
+	if state := entryState(t, "person", *person); state != stateSubmitted {
+		t.Errorf("person = %s, want submitted", state)
 	}
 	if n := contributionCount(t, seed.ID); n != 0 {
 		t.Errorf("contributions = %d, want 0", n)
