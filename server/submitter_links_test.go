@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
 func TestSubmitterLinkEditChangesNothingUntilAccepted(t *testing.T) {
@@ -83,6 +85,42 @@ func TestRemovingAllCreditsSurvivesADerivedAccept(t *testing.T) {
 
 	if n := contributionCount(t, seed.ID); n != 0 {
 		t.Fatalf("contributions after derived accept = %d, want 0", n)
+	}
+}
+
+func TestSubmitterEditCreditingTheirPendingPersonNeedsADecision(t *testing.T) {
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	for decision, want := range map[string]int{"publish": 1, "leave_out": 0} {
+		t.Run(decision, func(t *testing.T) {
+			seed := seedVolume(t, "Pending credit "+decision)
+			person, err := data.AddPendingPerson(t.Context(), &vo.PersonVO{Name: "New author " + decision}, "auth0|test-reviewer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := doPatch(t, submitter, "/volumes/"+seed.ID, map[string]any{
+				"credits": []map[string]string{{"personId": *person, "contributionType": "Author"}},
+			})
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("patch status = %d, body: %s", rec.Code, rec.Body.String())
+			}
+			path := "/volumes/" + seed.ID + "/versions/2/accept"
+
+			rec = doPost(t, editor, path, nil)
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "decisions_required") {
+				t.Fatalf("accept without decisions = %d, body: %s", rec.Code, rec.Body.String())
+			}
+			rec = doPost(t, editor, path, map[string]any{"decisions": []map[string]string{
+				{"type": "person", "id": *person, "decision": decision},
+			}})
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("accept status = %d, body: %s", rec.Code, rec.Body.String())
+			}
+			if n := contributionCount(t, seed.ID); n != want {
+				t.Fatalf("contributions = %d, want %d", n, want)
+			}
+		})
 	}
 }
 
