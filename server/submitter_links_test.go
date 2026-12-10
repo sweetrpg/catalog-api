@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -49,6 +50,39 @@ func TestSubmitterLinkEditChangesNothingUntilAccepted(t *testing.T) {
 	acceptEdit(t, editor, seed.ID, 3)
 	if n := contributionCount(t, seed.ID); n != 0 {
 		t.Fatalf("contributions after removal accept = %d, want 0", n)
+	}
+}
+
+// The live volume moves on after the submission, so the accept derives a new version, which has
+// no base credits of its own. The removal must still apply.
+func TestRemovingAllCreditsSurvivesADerivedAccept(t *testing.T) {
+	seed := seedVolume(t, "Derived removal")
+	person := seedPerson(t, "Removed author")
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	rec := doPatch(t, editor, "/volumes/"+seed.ID, map[string]any{
+		"credits": []map[string]string{{"personId": person, "contributionType": "Author"}},
+	})
+	if rec.Code != http.StatusOK || contributionCount(t, seed.ID) != 1 {
+		t.Fatalf("credit status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	rec = doPatch(t, submitter, "/volumes/"+seed.ID, map[string]any{"credits": []map[string]string{}})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("removal status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	var submitted struct{ Version int }
+	if err := json.Unmarshal(rec.Body.Bytes(), &submitted); err != nil {
+		t.Fatal(err)
+	}
+	rec = doPatch(t, editor, "/volumes/"+seed.ID, map[string]any{"title": "Moved on"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+
+	acceptEdit(t, editor, seed.ID, submitted.Version)
+
+	if n := contributionCount(t, seed.ID); n != 0 {
+		t.Fatalf("contributions after derived accept = %d, want 0", n)
 	}
 }
 
