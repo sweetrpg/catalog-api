@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
@@ -158,5 +159,42 @@ func TestSubmitterFinalizeHoldsLinks(t *testing.T) {
 	acceptEdit(t, newTestRouter(t, []string{authz.RoleEditor}), seed.ID, 2)
 	if n := contributionCount(t, seed.ID); n != 1 {
 		t.Fatalf("contributions after accept = %d, want 1", n)
+	}
+}
+
+// An edit's entries are decided in a combined review, so rejecting one leaves them in review.
+func TestRejectingAnEditLeavesItsPendingCreditedPersonInReview(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Rejected pending credit")
+	person, err := data.AddPendingPerson(t.Context(), &vo.PersonVO{Name: "Rejected author"}, "auth0|test-reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := doPatch(t, submitter, "/volumes/"+seed.ID, map[string]any{
+		"credits": []map[string]string{{"personId": *person, "contributionType": "Author"}},
+	})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("patch status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	path := "/volumes/" + seed.ID + "/versions/2/reject"
+
+	rec = doPost(t, editor, path, map[string]any{"mode": rejectRemove, "decisions": []map[string]string{
+		{"type": "person", "id": *person, "decision": "reject_remove"},
+	}})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "stale_review") {
+		t.Fatalf("reject with decisions = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	rec = doPost(t, editor, path, map[string]any{"mode": rejectRemove})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reject status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if state := entryState(t, "person", *person); state != stateSubmitted {
+		t.Errorf("person = %s, want submitted", state)
+	}
+	if n := contributionCount(t, seed.ID); n != 0 {
+		t.Errorf("contributions = %d, want 0", n)
 	}
 }
