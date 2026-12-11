@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,6 +47,7 @@ type createVolumeRequest struct {
 //
 //	@Summary		Create a volume
 //	@Description	Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
+//	@Description	coverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 ("cover:<id>", "sample:<id>").
 //	@Tags			volumes
 //	@Accept			json
 //	@Produce		json
@@ -77,12 +80,10 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 	if !ok {
 		return
 	}
-	// A pending volume's uploads are promoted at accept, so they must be the caller's own.
-	var digests stagedDigests
-	if pending {
-		if digests, ok = checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds); !ok {
-			return
-		}
+	// Uploads are promoted at accept, or right after a live create, so they must be the caller's own.
+	digests, ok := checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds)
+	if !ok {
+		return
 	}
 
 	subject := authz.Viewer(c)
@@ -95,14 +96,12 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 		return
 	}
 	newVolume := vo.VolumeVO{
-		Title:          req.Title,
-		Description:    req.Description,
-		Notes:          req.Notes,
-		Format:         req.Format,
-		CoverAssetId:   req.CoverAssetId,
-		SampleAssetIds: req.SampleAssetIds,
-		Tags:           createVolumeTags(req.Tags),
-		Properties:     createVolumeProperties(req.Properties),
+		Title:       req.Title,
+		Description: req.Description,
+		Notes:       req.Notes,
+		Format:      req.Format,
+		Tags:        createVolumeTags(req.Tags),
+		Properties:  createVolumeProperties(req.Properties),
 	}
 	for _, id := range req.PublisherIDs {
 		newVolume.Publishers = append(newVolume.Publishers, &vo.PublisherVO{ID: id})
@@ -154,6 +153,7 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 		writePendingCreate(c, *id)
 		return
 	}
+	unattached := attachStaged(c, assetsClient, *id, req.CoverAssetId, req.SampleAssetIds)
 	missing := publishCredits(c, store, *id, req.Credits, subject)
 	volumeEventPublisher.PublishEntityCreated(c.Request.Context(), "volume", *id, 1, map[string]interface{}{
 		"title": req.Title,
@@ -174,11 +174,55 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 	for _, credit := range missing {
 		c.Writer.Header().Add("X-Missing-Credit", credit.PersonID+":"+url.QueryEscape(credit.ContributionType))
 	}
+	for _, asset := range unattached {
+		c.Writer.Header().Add("X-Unattached-Asset", asset)
+	}
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	c.Writer.WriteHeader(http.StatusCreated)
 	if err := jsonapi.MarshalPayload(c.Writer, result); err != nil {
 		sentry.CaptureException(err)
 	}
+}
+
+// attachStaged promotes a new live volume's staged cover and samples and attaches them. The volume
+// is saved either way, so a failure returns the assets that weren't attached ("cover:<id>" and
+// "sample:<id>") instead of undoing the create.
+func attachStaged(c *gin.Context, assetsClient *assets.Client, id, cover string, samples []string) []string {
+	if cover == "" && len(samples) == 0 {
+		return nil
+	}
+	failed := func(err error) []string {
+		logging.Logger.Error("createVolume: staged assets not attached", "id", id, "error", err)
+		sentry.CaptureException(err)
+		var out []string
+		if cover != "" {
+			out = append(out, "cover:"+url.QueryEscape(cover))
+		}
+		for _, sample := range samples {
+			out = append(out, "sample:"+url.QueryEscape(sample))
+		}
+		return out
+	}
+	staged := newPromotion(id, cover, samples)
+	if _, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
+		return failed(err)
+	}
+	volume, err := data.GetVolume(c.Request.Context(), id)
+	if err != nil || volume == nil {
+		return failed(errors.Join(err, data.ErrVersionNotFound))
+	}
+	if staged.coverID != nil {
+		volume.CoverAssetId = *staged.coverID
+	}
+	if staged.sampleIDs != nil {
+		volume.SampleAssetIds = staged.sampleIDs
+	}
+	volume.UpdatedBy = authz.Viewer(c)
+	if _, err := data.UpdateVolume(c.Request.Context(), id, volume, catalogmodels.VersionStateLive); err != nil {
+		return failed(err)
+	}
+	staged.deleteStaged(c.Request.Context(), assetsClient, authz.Token(c))
+	return nil
 }
 
 func createVolumeTags(names []string) []modelcore.TagVO {

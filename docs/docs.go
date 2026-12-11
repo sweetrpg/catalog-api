@@ -5005,7 +5005,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.",
+                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.\ncoverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 (\"cover:\u003cid\u003e\", \"sample:\u003cid\u003e\").",
                 "consumes": [
                     "application/json"
                 ],
