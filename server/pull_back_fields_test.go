@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	modelcore "github.com/sweetrpg/model-core.go/vo"
-
+	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
+	modelcore "github.com/sweetrpg/model-core.go/vo"
 )
 
 func TestPullBackFieldsRestoreEveryValue(t *testing.T) {
@@ -15,10 +15,9 @@ func TestPullBackFieldsRestoreEveryValue(t *testing.T) {
 		Tags:           []modelcore.TagVO{{Name: "osr"}},
 		Properties:     []modelcore.PropertyVO{{Name: "pages", Kind: "int", Value: "64"}},
 		PendingCredits: []vo.CreditVO{{PersonID: "p1", Role: "Author"}},
-		Publishers:     []*vo.PublisherVO{{ID: "pub"}}, Studios: []*vo.StudioVO{{ID: "stu"}},
-		Licenses: []*vo.LicenseVO{{ID: "lic"}}, Systems: []*vo.SystemVO{{ID: "sys"}},
-		SystemTitles: map[string]string{"sys": "System"},
-	}))
+		Systems:        []*vo.SystemVO{{ID: "sys"}},
+		SystemTitles:   map[string]string{"sys": "System"},
+	}, &data.StoredVolumeLinks{PublisherIDs: []string{"pub"}, StudioIDs: []string{"stu"}, LicenseIDs: []string{"lic"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
