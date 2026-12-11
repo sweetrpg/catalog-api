@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/assets"
+	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
@@ -446,15 +449,22 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
+	reservationID, ok := reservePullBack(c, submitted)
+	if !ok {
+		return
+	}
+	session.ReservationID = reservationID
 	if err := editSessions.Set(c.Request.Context(), sessionKey, recordTypeVolume, session); err != nil {
+		releasePullBack(c, reservationID)
 		logging.Logger.Error("pullBackVolumeVersion: session create failed", "userId", userID, "error", err)
 		sentry.CaptureException(err)
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_create_failed", Message: err.Error()})
 		return
 	}
 
-	retracted, err := data.RetractVolumeVersion(c.Request.Context(), id, version, userID)
+	state, err := takeOutOfReview(c, id, version, reservationID)
 	if err != nil {
+		releasePullBack(c, reservationID)
 		// Compensate: the session was created but the source version couldn't be retracted -
 		// "creates the session and retracts the source, or does neither", same pattern as
 		// pullBackVolumeProposedChange. Roll the session back out rather than leaving one
@@ -474,7 +484,53 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	}
 
 	logging.Logger.Info("pullBackVolumeVersion: exit", "id", id, "version", version, "userId", userID, "outcome", "ok")
-	c.JSON(http.StatusOK, pullBackVersionResponse{RecordID: retracted.RecordID, Status: string(retracted.State)})
+	c.JSON(http.StatusOK, pullBackVersionResponse{RecordID: id, Status: state})
+}
+
+// reservePullBack holds the revision draft in the submission's own slot. Only a submitter with
+// gating on needs one. It writes the response when ok is false.
+func reservePullBack(c *gin.Context, submitted *vo.VolumeVersionVO) (reservationID string, ok bool) {
+	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn || isReviewer(authz.Roles(c)) {
+		return "", true
+	}
+	slot := submitted.SubmissionID
+	if slot == "" {
+		slot = submitted.ID
+	}
+	draft, err := data.ReserveDraft(c.Request.Context(), data.DraftRequest{UserID: authz.Viewer(c),
+		EntityType: recordTypeVolume, RecordID: submitted.RecordID, SlotID: slot, TTL: draftTTL()})
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "pull_back_failed")
+		return "", false
+	}
+	return draft.ID, true
+}
+
+func releasePullBack(c *gin.Context, reservationID string) {
+	if reservationID == "" {
+		return
+	}
+	if err := data.ReleaseDraft(context.WithoutCancel(c.Request.Context()), reservationID, authz.Viewer(c)); err != nil {
+		logging.Logger.Warn("pull-back: draft release failed", "draftId", reservationID, "error", err)
+		sentry.CaptureException(err)
+	}
+}
+
+// takeOutOfReview returns the submission, keeping its slot. With gating off it withdraws, as
+// before returned versions existed.
+func takeOutOfReview(c *gin.Context, id string, version int, reservationID string) (string, error) {
+	ctx, userID := c.Request.Context(), authz.Viewer(c)
+	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn {
+		retracted, err := data.RetractVolumeVersion(ctx, id, version, userID)
+		if err != nil {
+			return "", err
+		}
+		return string(retracted.State), nil
+	}
+	if reservationID == "" {
+		return stateReturned, data.PullBackSubmission(ctx, recordTypeVolume, id, version, userID)
+	}
+	return stateReturned, data.PullBackSubmissionWithDraft(ctx, recordTypeVolume, id, version, userID, reservationID)
 }
 
 // Roll a volume back (or forward) to an arbitrary existing version.
