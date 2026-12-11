@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	"github.com/getsentry/sentry-go"
@@ -11,6 +12,7 @@ import (
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/assets"
+	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
@@ -31,6 +33,38 @@ func withdrawSubmission(c *gin.Context, entityType string) {
 		return
 	}
 	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(catalogmodels.VersionStateWithdrawn)})
+}
+
+// pullBackSubmission takes an entry out of the queue while its submitter revises it, keeping its
+// slot until a resubmit. With gating off it withdraws, as before returned versions existed.
+// Entries have no edit session: the form revises and resubmits.
+//
+//	@Summary		Pull back a pending entry submission
+//	@Description	The submitter only. The same route exists under /studios, /persons, and /licenses.
+//	@Tags			review
+//	@Produce		json
+//	@Param			id		path		string	true	"Record ID"
+//	@Param			version	path		int		true	"Submitted version number"
+//	@Success		200		{object}	reviewVersionResponse
+//	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		409		{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/pull-back [post]
+func pullBackSubmission(entityType string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if os.Getenv(constants.SUBMISSION_GATING) != gatingOn {
+			withdrawSubmission(c, entityType)
+			return
+		}
+		version, ok := entityVersionParam(c)
+		if !ok {
+			return
+		}
+		if err := data.PullBackSubmission(c.Request.Context(), entityType, c.Param("id"), version, authz.Viewer(c)); err != nil {
+			writeSubmissionError(c, err, "pull_back_failed")
+			return
+		}
+		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: stateReturned})
+	}
 }
 
 // writeSubmissionError answers a failed owner action on a submission. Someone else's version is

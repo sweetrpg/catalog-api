@@ -1260,6 +1260,39 @@ paths:
       summary: Get a publisher
       tags:
       - publishers
+  /publishers/{id}/versions/{version}/pull-back:
+    post:
+      description: The submitter only. The same route exists under /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Pull back a pending entry submission
+      tags:
+      - review
   /publishers/{id}/volumes:
     get:
       description: Gets all the volumes associated with a particular publisher
