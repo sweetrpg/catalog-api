@@ -1,4 +1,53 @@
 
+## 0.41.0 - 2026-12-11
+
+### Added
+- Adopt catalog-data.go 0.22.0 review refusals and indexes
+- Hold submitter creates for review behind SUBMISSION_GATING
+- Per-type submission slots for every submitter create and edit
+- Volume draft reservations
+- Let a reviewer refuse individual removals on accept
+- Configurable draft expiry and a read of own drafts
+- Reject and return or remove, with an optional note
+- Resubmit returned submissions and withdraw them
+- List the caller's decided submissions
+- Licenses and reference checks on volume create
+- Report the submission gating setting
+- Accept numbered staged covers and require staged files to exist
+- Edits and links may not add unpublished references
+- Accept credits on volume create and publish them at accept
+- Accept a volume with decisions on its pending entries
+- Resume accepts by repeating them and decide entries on edits
+- Reject a new volume with decisions on its entries
+- List unfinished accept and reject plans for reviewers
+- Let submitters edit a volume's publisher, studio, license and credit lists
+
+
+### Documentation
+- Regenerate API docs
+
+
+### Fixed
+- Keep promoted copies when an accept loses the race
+- Match cap overrides with $eq
+- Attribute an entity edit to the caller
+- Keep a revision draft's edits and cap its closed-slot submit
+- Refuse edits a repeated resubmit would drop
+- Refuse soft-deleted references on volume create
+- Refuse accepting a volume that credits an unpublished person
+- Let a reviewer accept a new volume without a credited person
+- Claim the volume before overwriting its live images
+- Refuse an accept that would link an unpublished record
+- Skip already published records when resuming an accept
+- Limit accept decisions to new volumes
+- Delete staged files only after a bundle is finished
+- Invalidate caches for entries a review plan publishes
+- Report rejection mode as return or remove in the unfinished queue
+- Don't offer cancel for an accept of an edit with staged images
+- Require a decision for pending persons credited by an edit
+
+
+
 ## 0.40.0 - 2026-12-02
 
 ### Added
