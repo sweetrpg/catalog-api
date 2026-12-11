@@ -103,19 +103,21 @@ func TestFinalizeRefusesUnexpectedStagedIDs(t *testing.T) {
 
 func TestAcceptKeepsStagedFilesWhenACopyFails(t *testing.T) {
 	seed := seedVolume(t, "Original Title")
-	deps, version := submitStaged(t, seed.ID, testOwner, []string{testOwner + "-0"})
+	// Own IDs: cleanup spares files that other tests' pending submissions name.
+	cover, sample := testOwner+"-9001", testOwner+"-9002"
+	deps, version := submitStaged(t, seed.ID, cover, []string{sample})
 	// The sample disappears after submission, so its copy fails after the cover's succeeded.
-	if err := assets.NewClient(deps.AssetsURL).Delete(t.Context(), "", "sample-staged", testOwner+"-0"); err != nil {
+	if err := assets.NewClient(deps.AssetsURL).Delete(t.Context(), "", "sample-staged", sample); err != nil {
 		t.Fatalf("delete staged sample: %v", err)
 	}
 	editor := newTestDepsWithAssets(t, []string{authz.RoleEditor}, deps.AssetsURL)
 
 	rec := doPost(t, editor.Router, version+"/accept", nil)
 
-	if rec.Code != http.StatusInternalServerError {
+	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
 	}
-	if !assetExists(t, deps.AssetsURL, "cover-staged", testOwner) {
+	if !assetExists(t, deps.AssetsURL, "cover-staged", cover) {
 		t.Error("staged cover deleted by a failed accept")
 	}
 	got, err := data.GetVolumeVersion(t.Context(), seed.ID, 2, internalReader)
@@ -124,19 +126,19 @@ func TestAcceptKeepsStagedFilesWhenACopyFails(t *testing.T) {
 	}
 
 	// Once the missing file is there, the same accept succeeds and cleans up.
-	seedStagedAsset(t, deps, "sample-staged", testOwner+"-0", []byte("sample-bytes"))
+	seedStagedAsset(t, deps, "sample-staged", sample, []byte("sample-bytes"))
 	if retry := doPost(t, editor.Router, version+"/accept", nil); retry.Code != http.StatusOK {
 		t.Fatalf("retry status = %d, body: %s", retry.Code, retry.Body.String())
 	}
-	if assetExists(t, deps.AssetsURL, "cover-staged", testOwner) ||
-		assetExists(t, deps.AssetsURL, "sample-staged", testOwner+"-0") {
+	if assetExists(t, deps.AssetsURL, "cover-staged", cover) ||
+		assetExists(t, deps.AssetsURL, "sample-staged", sample) {
 		t.Error("staged files left after a successful accept")
 	}
 }
 
 func TestAcceptDeletesStagedFilesOnlyAfterPublishing(t *testing.T) {
 	seed := seedVolume(t, "Original Title")
-	deps, version := submitStaged(t, seed.ID, testOwner, nil)
+	deps, version := submitStaged(t, seed.ID, testOwner+"-9003", nil)
 	var statesAtDelete []string
 	assetsURL := failingAssets(t, deps.AssetsURL, func(r *http.Request) bool {
 		if r.Method == http.MethodDelete {
