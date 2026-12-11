@@ -250,3 +250,37 @@ func TestCombinedStagedCleanupKeepsAFileALaterSubmissionNames(t *testing.T) {
 		t.Fatalf("shared staged cover deleted: %v", err)
 	}
 }
+
+func TestCombinedRetryAfterPublicationDoesNotCopyAgain(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined recopy")
+	staged := "bob-" + seed.ID
+	seedStagedAsset(t, deps, stagedCoverKind, staged, []byte("reviewed"))
+	proposed, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := data.CreateSubmittedVolumeEdit(t.Context(), seed.ID, proposed, "bob", &staged, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, deps.Router, seed.ID), 0)
+	afterBundleStep = func(name string) error {
+		if name == "publish" {
+			return errors.New("stop")
+		}
+		return nil
+	}
+	defer func() { afterBundleStep = func(string) error { return nil } }()
+	doRequest(t, deps.Router, http.MethodPost, path, req)
+	afterBundleStep = func(string) error { return nil }
+	seedStagedAsset(t, deps, stagedCoverKind, staged, []byte("unreviewed"))
+
+	if rec := doRequest(t, deps.Router, http.MethodPost, path, req); rec.Code != http.StatusOK {
+		t.Fatalf("retry = %d: %s", rec.Code, rec.Body.String())
+	}
+	got, _, err := assets.NewClient(deps.AssetsURL).Get(t.Context(), "token", "cover", seed.ID)
+	if err != nil || string(got) != "reviewed" {
+		t.Fatalf("live cover = %q, err = %v", got, err)
+	}
+}

@@ -248,14 +248,14 @@ func copyCombinedImages(c *gin.Context, assetsClient *assets.Client, plan *data.
 	if plan.CoverFrom == "" && len(plan.SamplesFrom) == 0 {
 		return nil
 	}
-	// A retry after publication mustn't copy again: the staged file may have been uploaded anew
-	// since the review, or reclaimed.
-	if plan.To != plan.From {
-		target, err := data.GetVolumeVersion(c.Request.Context(), plan.RecordID, plan.To, internalReader)
+	// A retry after a submission closed mustn't copy again: the staged file may have been uploaded
+	// anew since the review, or reclaimed.
+	for _, number := range plan.Submitted {
+		v, err := data.GetVolumeVersion(c.Request.Context(), plan.RecordID, number, internalReader)
 		if err != nil {
 			return err
 		}
-		if target != nil && string(target.State) == string(catalogmodels.VersionStateLive) {
+		if v != nil && string(v.State) != stateSubmitted {
 			return nil
 		}
 	}
