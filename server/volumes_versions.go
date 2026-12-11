@@ -441,14 +441,15 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	if submitted.StagedCoverAssetId != nil {
 		stagedCoverAssetId = *submitted.StagedCoverAssetId
 	}
+	links, err := data.VolumeVersionLinks(c.Request.Context(), id, version)
+	if err != nil || links == nil {
+		writeDataError(c, errors.Join(err, data.ErrVersionNotFound), http.StatusInternalServerError, "query_failed")
+		return
+	}
 	now := time.Now()
 	session := editsession.Session{
-		RecordID: submitted.RecordID,
-		Fields: map[string]any{
-			"title":       submitted.Title,
-			"description": submitted.Description,
-			"notes":       submitted.Notes,
-		},
+		RecordID:           submitted.RecordID,
+		Fields:             pullBackFields(submitted, links),
 		StagedCoverAssetId: stagedCoverAssetId,
 		SampleAssetIds:     submitted.StagedSampleAssetIds,
 		CreatedAt:          now,
