@@ -86,9 +86,11 @@ func TestVolumePullBackRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	live := "/volumes/" + seed.ID + "/versions/1/pull-back"
-	if rec := doPost(t, deps.Router, live, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("live version pull-back = %d, want 400: %s", rec.Code, rec.Body.String())
+	if err := data.WithdrawSubmission(t.Context(), recordTypeVolume, seed.ID, version, me); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doPost(t, deps.Router, path, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("withdrawn version pull-back = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }
 
