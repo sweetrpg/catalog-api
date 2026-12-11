@@ -415,6 +415,11 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
 		return
 	}
+	// Ownership comes before state: anyone else falls through to the data layer's 404.
+	if submitted.SubmittedBy == userID && string(submitted.State) != stateSubmitted {
+		writeNotSubmitted(c)
+		return
+	}
 
 	existingSession, err := editSessions.Get(c.Request.Context(), sessionKey, recordTypeVolume)
 	if err != nil {
@@ -464,6 +469,11 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 
 	state, err := takeOutOfReview(c, id, version, reservationID)
 	if err != nil {
+		// A concurrent pull-back that won shares the session and reservation: leave both.
+		if !errors.Is(err, data.ErrVersionNotFound) && takenBack(c, id, version) {
+			writeNotSubmitted(c)
+			return
+		}
 		releasePullBack(c, reservationID)
 		// Compensate: the session was created but the source version couldn't be retracted -
 		// "creates the session and retracts the source, or does neither", same pattern as
@@ -503,7 +513,26 @@ func reservePullBack(c *gin.Context, submitted *vo.VolumeVersionVO) (reservation
 		writeDataError(c, err, http.StatusInternalServerError, "pull_back_failed")
 		return "", false
 	}
+	// The user's existing draft of this record is reused, whatever slot it holds. It isn't ours
+	// to release.
+	if draft.SlotID != slot {
+		writeDataError(c, data.ErrDraftInvalid, http.StatusConflict, "pull_back_failed")
+		return "", false
+	}
 	return draft.ID, true
+}
+
+func writeNotSubmitted(c *gin.Context) {
+	c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "wrong_state", Message: "only a submitted version can be pulled back"})
+}
+
+func takenBack(c *gin.Context, id string, version int) bool {
+	now, err := data.GetVolumeVersion(context.WithoutCancel(c.Request.Context()), id, version, roleReader(c))
+	if err != nil || now == nil {
+		return false
+	}
+	state := string(now.State)
+	return state == stateReturned || state == string(catalogmodels.VersionStateWithdrawn)
 }
 
 func releasePullBack(c *gin.Context, reservationID string) {
