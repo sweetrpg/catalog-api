@@ -1,17 +1,20 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/common.go/logging"
@@ -77,7 +80,7 @@ func combinedDataError(c *gin.Context, step string, err error) {
 //	@Failure		409		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/review [post]
-func decideCombinedReview(entityType string, store persistence.CacheStore) gin.HandlerFunc {
+func decideCombinedReview(entityType string, store persistence.CacheStore, assetsClient *assets.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, id := c.Request.Context(), c.Param("id")
 		plan, err := data.GetCombinedPlan(ctx, entityType, id)
@@ -90,7 +93,7 @@ func decideCombinedReview(entityType string, store persistence.CacheStore) gin.H
 			combinedFailed(c, "query_failed", err)
 			return
 		}
-		runCombined(c, store, plan)
+		runCombined(c, store, assetsClient, plan)
 	}
 }
 
@@ -124,9 +127,6 @@ func planCombined(c *gin.Context, entityType, id string) (*data.CombinedPlanInfo
 		staleReview(c, "the record changed since it was viewed")
 		return nil, false
 	}
-	if !checkStagedImages(c, entityType, id, state) {
-		return nil, false
-	}
 	dataReq, ok := combinedDataRequest(c, state, req)
 	if !ok {
 		return nil, false
@@ -138,26 +138,6 @@ func planCombined(c *gin.Context, entityType, id string) (*data.CombinedPlanInfo
 		return nil, false
 	}
 	return plan, true
-}
-
-// checkStagedImages refuses a review with new image files: nothing here copies them yet.
-func checkStagedImages(c *gin.Context, entityType, id string, state *combinedState) bool {
-	if entityType != recordTypeVolume {
-		return true
-	}
-	for _, s := range state.Submissions {
-		v, err := data.GetVolumeVersion(c.Request.Context(), id, s.Version, internalReader)
-		if err != nil || v == nil {
-			combinedFailed(c, "query_failed", errors.Join(err, data.ErrVersionNotFound))
-			return false
-		}
-		if v.StagedCoverAssetId != nil || len(v.StagedSampleAssetIds) > 0 {
-			c.JSON(http.StatusConflict, apiv.ErrorVO{Error: "staged_images_unsupported",
-				Message: "a submission with new images can't be combined-reviewed yet"})
-			return false
-		}
-	}
-	return true
 }
 
 func combinedDataRequest(c *gin.Context, state *combinedState, req combinedDecisionRequest) (data.CombinedRequest, bool) {
@@ -230,8 +210,89 @@ func listsEntry(choice combinedChoice, d catalogmodels.AcceptDecision) bool {
 	return choice.Field == d.EntryType+"_ids" && choice.Key == d.EntryID
 }
 
-func runCombined(c *gin.Context, store persistence.CacheStore, plan *data.CombinedPlanInfo) {
+// combinedRunLimit keeps a run inside the data layer's two-minute lease, which isn't renewed.
+const combinedRunLimit = 100 * time.Second
+
+// planningGrace is how long an abandoned-looking plan may still be another request planning.
+const planningGrace = time.Minute
+
+// leaseCombined takes the plan's lease and re-reads it. It writes the response when ok is false.
+// A decision that never took is dropped here, before anything is published for it.
+func leaseCombined(c *gin.Context, entityType, id string) (plan *data.CombinedPlanInfo, release func(), ok bool) {
+	ctx := c.Request.Context()
+	unlease, err := data.LeaseCombinedReview(ctx, entityType, id)
+	if err != nil {
+		combinedDataError(c, "lease", err)
+		return nil, nil, false
+	}
+	release = func() { unlease(ctx) }
+	plan, err = data.GetCombinedPlan(ctx, entityType, id)
+	if err == nil && !plan.Abandoned {
+		return plan, release, true
+	}
+	defer release()
+	if err == nil && time.Since(plan.CreatedAt) < planningGrace {
+		err = data.ErrReviewInProgress
+	} else if err == nil {
+		if _, err = data.ResumeCombinedReview(ctx, entityType, id); err == nil {
+			err = data.ErrStaleReview
+		}
+	}
+	combinedDataError(c, "lease", err)
+	return nil, nil, false
+}
+
+// copyCombinedImages copies the chosen staged files over the live ones. The fence comes first:
+// an overwritten image can't be undone, so the review can no longer be cancelled.
+func copyCombinedImages(c *gin.Context, assetsClient *assets.Client, plan *data.CombinedPlanInfo) error {
+	if plan.CoverFrom == "" && len(plan.SamplesFrom) == 0 {
+		return nil
+	}
+	if err := data.FenceCombinedReview(c.Request.Context(), plan.EntityType, plan.RecordID); err != nil {
+		return err
+	}
+	_, err := newPromotion(plan.RecordID, plan.CoverFrom, plan.SamplesFrom).copy(c.Request.Context(), assetsClient, authz.Token(c))
+	return err
+}
+
+// deleteCombinedStaged removes the closed submissions' staged files, keeping any a returned
+// submission names. A failure is only logged: assets-web's reclaim job removes what's left.
+func deleteCombinedStaged(c *gin.Context, assetsClient *assets.Client, id string, versions []int) {
+	ctx := c.Request.Context()
+	var closed, kept []promotedFile
+	for _, number := range versions {
+		v, err := data.GetVolumeVersion(ctx, id, number, internalReader)
+		if err != nil || v == nil {
+			logging.Logger.Warn("combined review: staged cleanup skipped", "id", id, "version", number, "error", err)
+			return
+		}
+		cover := ""
+		if v.StagedCoverAssetId != nil {
+			cover = *v.StagedCoverAssetId
+		}
+		files := newPromotion(id, cover, v.StagedSampleAssetIds).files
+		if string(v.State) == stateReturned {
+			kept = append(kept, files...)
+		} else {
+			closed = append(closed, files...)
+		}
+	}
+	closed = slices.DeleteFunc(closed, func(f promotedFile) bool {
+		return slices.ContainsFunc(kept, func(k promotedFile) bool { return k.fromKind == f.fromKind && k.fromID == f.fromID })
+	})
+	promotion{files: closed}.deleteStaged(ctx, assetsClient, authz.Token(c))
+}
+
+func runCombined(c *gin.Context, store persistence.CacheStore, assetsClient *assets.Client, plan *data.CombinedPlanInfo) {
 	entityType, id := plan.EntityType, plan.RecordID
+	timed, cancel := context.WithTimeout(c.Request.Context(), combinedRunLimit)
+	defer cancel()
+	c.Request = c.Request.WithContext(timed)
+	plan, release, ok := leaseCombined(c, entityType, id)
+	if !ok {
+		return
+	}
+	defer release()
 	ctx := data.ContextWithClaim(c.Request.Context(), plan.Token)
 	step := func(name string, err error) bool {
 		if err == nil {
@@ -245,6 +306,9 @@ func runCombined(c *gin.Context, store persistence.CacheStore, plan *data.Combin
 	// Deferred: a later step failing doesn't unpublish the entries.
 	defer invalidatePublishedEntries(store, plan.Record)
 	if !step("claim", nil) || !step("publish_entries", publishEntries(ctx, plan.Record, plan.Reviewer)) {
+		return
+	}
+	if !step("copy", copyCombinedImages(c, assetsClient, plan)) {
 		return
 	}
 	result, err := data.ResumeCombinedReview(ctx, entityType, id)
@@ -266,6 +330,9 @@ func runCombined(c *gin.Context, store persistence.CacheStore, plan *data.Combin
 		return
 	}
 	if entityType == recordTypeVolume {
+		if !out.CreditsIncomplete {
+			deleteCombinedStaged(c, assetsClient, id, plan.Submitted)
+		}
 		publishAcceptedVolume(c, id, result.Version, &result.Version)
 	} else if volumeEventPublisher != nil {
 		volumeEventPublisher.PublishEntityUpdated(ctx, entityType, id, result.Version, map[string]interface{}{})

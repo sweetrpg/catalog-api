@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/catalog-objects.go/vo"
@@ -166,5 +167,54 @@ func TestCombinedDecisionPublishesAListedEntry(t *testing.T) {
 	}
 	if n := contributionCount(t, seed.ID); n != 1 {
 		t.Fatalf("contributions = %d, want 1", n)
+	}
+}
+
+func TestUnfinishedCombinedReviewRefusesCreditEditsAndSecondRunners(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined unfinished")
+	submitTitle(t, seed.ID, "Unfinished B", "bob")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+	afterBundleStep = func(string) error { return errors.New("stop") }
+	doRequest(t, editor, http.MethodPost, path, req)
+	afterBundleStep = func(string) error { return nil }
+
+	rec := doPatch(t, editor, "/volumes/"+seed.ID, map[string]any{"credits": []creditRequest{}})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("credit edit = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	release, err := data.LeaseCombinedReview(t.Context(), recordTypeVolume, seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release(t.Context())
+	if rec := doRequest(t, editor, http.MethodPost, path, req); rec.Code != http.StatusConflict {
+		t.Fatalf("second runner = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCombinedDecisionPublishesAStagedCover(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined cover")
+	staged := "bob-" + seed.ID
+	seedStagedAsset(t, deps, stagedCoverKind, staged, []byte("new cover"))
+	proposed, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := data.CreateSubmittedVolumeEdit(t.Context(), seed.ID, proposed, "bob", &staged, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	req := decisionFor(viewReview(t, deps.Router, seed.ID), 0)
+	if rec := doRequest(t, deps.Router, http.MethodPost, "/volumes/"+seed.ID+"/review", req); rec.Code != http.StatusOK {
+		t.Fatalf("decision = %d: %s", rec.Code, rec.Body.String())
+	}
+	client := assets.NewClient(deps.AssetsURL)
+	if got, _, err := client.Get(t.Context(), "token", "cover", seed.ID); err != nil || string(got) != "new cover" {
+		t.Fatalf("live cover = %q, err = %v", got, err)
+	}
+	if _, _, err := client.Get(t.Context(), "token", stagedCoverKind, staged); err == nil {
+		t.Fatal("staged cover left behind")
 	}
 }
