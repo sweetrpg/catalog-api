@@ -514,7 +514,7 @@ func setCurrentEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 		result, err := cfg.setCurrentVersion(c, id, version)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "rollback_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "rollback_failed")
 			return
 		}
 		if result == nil {

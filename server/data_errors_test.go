@@ -26,6 +26,7 @@ func TestWriteDataError(t *testing.T) {
 		{"lost race", data.ErrConcurrentAccept, http.StatusConflict, "stale_review"},
 		{"wrapped", fmt.Errorf("volume x: %w", data.ErrStaleReview), http.StatusConflict, "stale_review"},
 		{"other", errors.New("boom"), http.StatusTeapot, "fallback"},
+		{"unmapped 400", errors.New("mongo: bad query"), http.StatusBadRequest, "fallback"},
 		{"internal", errors.New("mongo: no reachable servers"), http.StatusInternalServerError, "fallback"},
 	}
 	for _, tt := range tests {
@@ -33,8 +34,8 @@ func TestWriteDataError(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			fallback := http.StatusTeapot
-			if tt.name == "internal" {
-				fallback = http.StatusInternalServerError
+			if tt.name == "internal" || tt.name == "unmapped 400" {
+				fallback = tt.status
 			}
 			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 			writeDataError(c, tt.err, fallback, "fallback")

@@ -502,7 +502,7 @@ func setCurrentVolumeVersion(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("setCurrentVolumeVersion: rollback failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "rollback_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusBadRequest, "rollback_failed")
 		return
 	}
 	if result == nil {

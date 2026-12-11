@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
@@ -31,16 +32,23 @@ var dataErrors = []struct {
 	{errDraftBusy, http.StatusConflict, "draft_busy"},
 }
 
+// callerErrors keep their text but take the call's status and code.
+var callerErrors = []error{data.ErrWrongState, data.ErrNoBundle}
+
 // writeDataError writes err's mapped response, or status and code when it has none.
 func writeDataError(c *gin.Context, err error, status int, code string) {
+	known := slices.ContainsFunc(callerErrors, func(e error) bool { return errors.Is(err, e) })
 	for _, m := range dataErrors {
 		if errors.Is(err, m.err) {
-			status, code = m.status, m.code
+			status, code, known = m.status, m.code, true
 			break
 		}
 	}
-	message := err.Error()
-	if status >= http.StatusInternalServerError {
+	// Only a listed error's text is safe to send, whatever the status.
+	var message string
+	if known && status < http.StatusInternalServerError {
+		message = err.Error()
+	} else {
 		message = internalMessage(c, err)
 	}
 	c.JSON(status, apiv.ErrorVO{Error: code, Message: message})
