@@ -11,7 +11,7 @@ require (
 	github.com/gomodule/redigo v1.9.3
 	github.com/google/jsonapi v1.0.0
 	github.com/google/uuid v1.6.0
-	github.com/grafana/pyroscope-go v1.4.2
+	github.com/grafana/pyroscope-go v1.5.0
 	github.com/joho/godotenv v1.5.1
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
