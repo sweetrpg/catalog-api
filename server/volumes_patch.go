@@ -140,6 +140,15 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 		state = catalogmodels.VersionStateLive
 	}
 	logging.Logger.Info("patchVolume: branch selected", "id", id, "isEditor", isEditor, "state", string(state))
+	// A live credit change is written before the version, so it takes the claim itself: an
+	// unfinished review refuses it.
+	if isEditor && req.Credits != nil {
+		claim, ok := claimVolume(c, id)
+		if !ok {
+			return
+		}
+		defer claim.release(c)
+	}
 	applyVolumePatch(c, existing, req, state, store)
 }
 

@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
@@ -77,11 +79,13 @@ type combinedViewResponse struct {
 	Unfinished bool `json:"unfinished"`
 }
 
-func setupCombinedReviewHandlers(g *gin.Engine, authzClient *authz.Client) {
+func setupCombinedReviewHandlers(g *gin.Engine, store persistence.CacheStore, authzClient *authz.Client, assetsClient *assets.Client) {
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	writeRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor, authz.RoleSubmitter)
 	for entityType, path := range combinedTypePaths {
 		g.GET(path+"/:id/review", reviewRoles, privateResponse, viewCombinedReview(entityType))
+		g.POST(path+"/:id/review", reviewRoles, privateResponse, decideCombinedReview(entityType, store, assetsClient))
+		g.DELETE(path+"/:id/review", reviewRoles, cancelCombinedReview(entityType))
 		g.GET(path+"/:id/versions/:version/outcome", writeRoles, privateResponse, getSubmissionOutcome(entityType))
 	}
 }
