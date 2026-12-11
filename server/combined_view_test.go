@@ -10,6 +10,7 @@ import (
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
 // submitTitle submits a title edit of a published volume and returns its version.
@@ -97,5 +98,50 @@ func TestSubmissionOutcomeIsForItsSubmitter(t *testing.T) {
 	}
 	if rec := doGet(t, submitter, path(theirs)); rec.Code != http.StatusNotFound {
 		t.Fatalf("another's outcome = %d, want 404", rec.Code)
+	}
+	if rec := doGet(t, newTestRouter(t, []string{authz.RoleEditor}), path(theirs)); rec.Code != http.StatusOK {
+		t.Fatalf("editor reading another's outcome = %d, want 200", rec.Code)
+	}
+}
+
+func TestReviewTokenCoversUntouchedCredits(t *testing.T) {
+	token := func(credits ...catalogmodels.Credit) string {
+		got, err := reviewToken(&combinedState{credits: credits})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if token(catalogmodels.Credit{PersonID: "p", Role: "Author"}) == token() {
+		t.Fatal("token ignores credits")
+	}
+}
+
+func TestCombinedViewListsUnpublishedEntriesPrivately(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined entries")
+	pub, err := data.AddPendingPublisher(t.Context(), &vo.PublisherVO{Name: "Combined Press"}, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed.Publishers = []*vo.PublisherVO{{ID: *pub}}
+	version, err := data.CreateSubmittedVolumeEdit(t.Context(), seed.ID, proposed, "bob", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	view := viewReview(t, editor, seed.ID)
+	if len(view.Entries) != 1 || view.Entries[0].ID != *pub || view.Entries[0].State != stateSubmitted {
+		t.Fatalf("entries = %+v", view.Entries)
+	}
+	for _, path := range []string{"/review", "/versions/" + strconv.Itoa(version.Version) + "/outcome"} {
+		rec := doGet(t, editor, "/volumes/"+seed.ID+path)
+		if got := rec.Header().Get("Cache-Control"); got != "private, no-store" {
+			t.Fatalf("%s Cache-Control = %q", path, got)
+		}
 	}
 }
