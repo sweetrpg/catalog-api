@@ -84,7 +84,7 @@ func listVolumeVersions(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("listVolumeVersions: query failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	logging.Logger.Debug("listVolumeVersions: exit", "id", id, "count", len(versions))
@@ -117,7 +117,7 @@ func getVolumeVersion(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("getVolumeVersion: query failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if result == nil {
@@ -177,7 +177,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: version lookup failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if submitted == nil {
@@ -259,7 +259,7 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 	if err != nil {
 		logging.Logger.Error("copyStaged: staged image check failed", "id", id, "version", submitted.Version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return promotion{}, false
 	}
 	sampleIDs := submitted.StagedSampleAssetIds
@@ -271,7 +271,7 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 	}
 	staged := newPromotion(id, coverID, sampleIDs)
 	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
 		return promotion{}, false
 	}
 	return staged, true
@@ -407,7 +407,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	if err != nil {
 		logging.Logger.Error("pullBackVolumeVersion: version lookup failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if submitted == nil {
@@ -420,7 +420,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	if err != nil {
 		logging.Logger.Error("pullBackVolumeVersion: session lookup failed", "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_lookup_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_lookup_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if existingSession != nil {
@@ -458,7 +458,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		releasePullBack(c, reservationID)
 		logging.Logger.Error("pullBackVolumeVersion: session create failed", "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_create_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_create_failed", Message: internalMessage(c, err)})
 		return
 	}
 
@@ -558,7 +558,7 @@ func setCurrentVolumeVersion(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("setCurrentVolumeVersion: rollback failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "rollback_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusBadRequest, "rollback_failed")
 		return
 	}
 	if result == nil {

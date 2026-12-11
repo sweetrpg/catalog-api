@@ -54,7 +54,7 @@ func listPendingStagedAssets(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("listPendingStagedAssets: query failed", "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	logging.Logger.Debug("listPendingStagedAssets: exit", "covers", len(pending.CoverAssetIds), "samples", len(pending.SampleAssetIds))

@@ -114,7 +114,7 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("patchVolume: volume lookup failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if existing == nil {
@@ -249,7 +249,7 @@ func applyVolumePatch(
 		if err != nil {
 			logging.Logger.Error("applyVolumePatch: credits diff failed", "id", existing.ID, "error", err)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: internalMessage(c, err)})
 			return false
 		}
 		// Contributions live in their own collection, so invalidateVolumeAssociationCache below
@@ -308,7 +308,7 @@ func applyVolumePatch(
 	if err != nil {
 		logging.Logger.Error("applyVolumePatch: post-update query failed", "id", existing.ID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return false
 	}
 

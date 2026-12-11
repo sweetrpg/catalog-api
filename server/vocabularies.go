@@ -51,7 +51,7 @@ func listVocabulary(c *gin.Context) {
 	values, err := vocabularies.List(c.Request.Context(), vocabType)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 
@@ -86,14 +86,14 @@ func addVocabularyValue(c *gin.Context) {
 
 	if _, err := vocabularies.Add(c.Request.Context(), vocabType, req.Value); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "add_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "add_failed", Message: internalMessage(c, err)})
 		return
 	}
 
 	values, err := vocabularies.List(c.Request.Context(), vocabType)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 

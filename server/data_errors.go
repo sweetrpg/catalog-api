@@ -3,10 +3,12 @@ package server
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/common.go/logging"
 )
 
 // dataErrors maps catalog-data refusals to responses. Order matters: ErrConcurrentAccept wraps
@@ -30,13 +32,31 @@ var dataErrors = []struct {
 	{errDraftBusy, http.StatusConflict, "draft_busy"},
 }
 
+// callerErrors keep their text but take the call's status and code.
+var callerErrors = []error{data.ErrWrongState, data.ErrNoBundle}
+
 // writeDataError writes err's mapped response, or status and code when it has none.
 func writeDataError(c *gin.Context, err error, status int, code string) {
+	known := slices.ContainsFunc(callerErrors, func(e error) bool { return errors.Is(err, e) })
 	for _, m := range dataErrors {
 		if errors.Is(err, m.err) {
-			status, code = m.status, m.code
+			status, code, known = m.status, m.code, true
 			break
 		}
 	}
-	c.JSON(status, apiv.ErrorVO{Error: code, Message: err.Error()})
+	// Only a listed error's text is safe to send, whatever the status.
+	var message string
+	if known && status < http.StatusInternalServerError {
+		message = err.Error()
+	} else {
+		message = internalMessage(c, err)
+	}
+	c.JSON(status, apiv.ErrorVO{Error: code, Message: message})
+}
+
+// internalMessage logs err and returns what a caller may see: server errors can name hosts,
+// collections, and queries.
+func internalMessage(c *gin.Context, err error) string {
+	logging.Logger.Error("request failed", "method", c.Request.Method, "path", c.FullPath(), "error", err)
+	return "internal error"
 }

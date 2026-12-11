@@ -58,7 +58,7 @@ func finalizeVolumeSession(
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: session lookup failed", "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_lookup_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "session_lookup_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if session == nil {
@@ -89,7 +89,7 @@ func finalizeVolumeSession(
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: volume lookup failed", "volumeId", volumeID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if existing == nil {
@@ -124,7 +124,7 @@ func finalizeVolumeSession(
 		}
 		staged := newPromotion(volumeID, session.StagedCoverAssetId, session.SampleAssetIds)
 		if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
 			return
 		}
 		if !claim.renew(c) {
@@ -260,13 +260,13 @@ func underPendingCap(c *gin.Context, userID string) bool {
 	capValue, err := submissioncap.CapFor(c.Request.Context(), userID, submissioncap.Volume)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: internalMessage(c, err)})
 		return false
 	}
 	pendingCount, err := data.CountSubmittedVolumeVersionsBySubmitter(c.Request.Context(), userID)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: internalMessage(c, err)})
 		return false
 	}
 	if int(pendingCount) >= capValue {
