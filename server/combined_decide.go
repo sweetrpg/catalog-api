@@ -248,6 +248,17 @@ func copyCombinedImages(c *gin.Context, assetsClient *assets.Client, plan *data.
 	if plan.CoverFrom == "" && len(plan.SamplesFrom) == 0 {
 		return nil
 	}
+	// A retry after a submission closed mustn't copy again: the staged file may have been uploaded
+	// anew since the review, or reclaimed.
+	for _, number := range plan.Submitted {
+		v, err := data.GetVolumeVersion(c.Request.Context(), plan.RecordID, number, internalReader)
+		if err != nil {
+			return err
+		}
+		if v != nil && string(v.State) != stateSubmitted {
+			return nil
+		}
+	}
 	if err := data.FenceCombinedReview(c.Request.Context(), plan.EntityType, plan.RecordID); err != nil {
 		return err
 	}
@@ -255,25 +266,27 @@ func copyCombinedImages(c *gin.Context, assetsClient *assets.Client, plan *data.
 	return err
 }
 
-// deleteCombinedStaged removes the closed submissions' staged files, keeping any a returned
-// submission names. A failure is only logged: assets-web's reclaim job removes what's left.
-func deleteCombinedStaged(c *gin.Context, assetsClient *assets.Client, id string, versions []int) {
+// deleteCombinedStaged removes the closed submissions' staged files, keeping any that a version
+// still awaiting its submitter or a reviewer names. A failure is only logged: assets-web's
+// reclaim job removes what's left.
+func deleteCombinedStaged(c *gin.Context, assetsClient *assets.Client, id string, reviewed []int) {
 	ctx := c.Request.Context()
+	versions, err := data.ListVolumeVersions(ctx, id, internalReader)
+	if err != nil {
+		logging.Logger.Warn("combined review: staged cleanup skipped", "id", id, "error", err)
+		return
+	}
 	var closed, kept []promotedFile
-	for _, number := range versions {
-		v, err := data.GetVolumeVersion(ctx, id, number, internalReader)
-		if err != nil || v == nil {
-			logging.Logger.Warn("combined review: staged cleanup skipped", "id", id, "version", number, "error", err)
-			return
-		}
+	for _, v := range versions {
 		cover := ""
 		if v.StagedCoverAssetId != nil {
 			cover = *v.StagedCoverAssetId
 		}
 		files := newPromotion(id, cover, v.StagedSampleAssetIds).files
-		if string(v.State) == stateReturned {
+		switch state := string(v.State); {
+		case state == stateReturned || state == stateSubmitted:
 			kept = append(kept, files...)
-		} else {
+		case slices.Contains(reviewed, v.Version):
 			closed = append(closed, files...)
 		}
 	}
