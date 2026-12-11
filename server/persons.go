@@ -131,20 +131,20 @@ func listPersons(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	total, err := data.CountPersons(c.Request.Context(), params)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := marshalListWithTotal(c.Writer, vos, total); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -171,14 +171,14 @@ func searchPersons(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vos); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -212,7 +212,7 @@ func getPersonVolumes(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
@@ -229,7 +229,7 @@ func getPersonVolumes(c *gin.Context) {
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vos); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -252,7 +252,7 @@ func getPerson(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
@@ -264,6 +264,6 @@ func getPerson(c *gin.Context) {
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vo); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }

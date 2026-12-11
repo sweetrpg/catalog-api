@@ -104,14 +104,14 @@ func getVolumeContributions(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vos); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -149,14 +149,14 @@ func getVolumeReviews(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vos); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -178,7 +178,7 @@ func deleteVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("deleteVolume: volume lookup failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	if existing == nil {
@@ -190,7 +190,7 @@ func deleteVolume(c *gin.Context, store persistence.CacheStore) {
 	if err := data.SoftDeleteVolume(c.Request.Context(), id, authz.Viewer(c)); err != nil {
 		logging.Logger.Error("deleteVolume: soft delete failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
@@ -222,7 +222,7 @@ func restoreVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("restoreVolume: volume lookup failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	if existing == nil {
@@ -234,7 +234,7 @@ func restoreVolume(c *gin.Context, store persistence.CacheStore) {
 	if err := data.RestoreVolume(c.Request.Context(), id, authz.Viewer(c)); err != nil {
 		logging.Logger.Error("restoreVolume: restore failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	invalidateCachedPaths(store, "/volumes", "/volumes/"+id)
@@ -245,7 +245,7 @@ func restoreVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("restoreVolume: post-restore query failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	logging.Logger.Info("restoreVolume: exit", "id", id, "outcome", "ok")
@@ -277,21 +277,21 @@ func listVolumes(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	total, err := data.CountVolumes(c.Request.Context(), params)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := marshalListWithTotal(c.Writer, vos, total); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -314,7 +314,7 @@ func getVolume(c *gin.Context) {
 	span.End()
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
@@ -326,6 +326,6 @@ func getVolume(c *gin.Context) {
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vo); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }

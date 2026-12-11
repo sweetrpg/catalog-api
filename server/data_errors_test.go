@@ -26,12 +26,21 @@ func TestWriteDataError(t *testing.T) {
 		{"lost race", data.ErrConcurrentAccept, http.StatusConflict, "stale_review"},
 		{"wrapped", fmt.Errorf("volume x: %w", data.ErrStaleReview), http.StatusConflict, "stale_review"},
 		{"other", errors.New("boom"), http.StatusTeapot, "fallback"},
+		{"internal", errors.New("mongo: no reachable servers"), http.StatusInternalServerError, "fallback"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
-			writeDataError(c, tt.err, http.StatusTeapot, "fallback")
+			fallback := http.StatusTeapot
+			if tt.name == "internal" {
+				fallback = http.StatusInternalServerError
+			}
+			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+			writeDataError(c, tt.err, fallback, "fallback")
+			if strings.Contains(w.Body.String(), "mongo") {
+				t.Errorf("internal error text sent to the caller: %s", w.Body.String())
+			}
 			if w.Code != tt.status || !strings.Contains(w.Body.String(), `"`+tt.code+`"`) {
 				t.Errorf("got %d %s, want %d %s", w.Code, w.Body.String(), tt.status, tt.code)
 			}

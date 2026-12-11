@@ -120,7 +120,7 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		result, err := cfg.get(c, *id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 
@@ -180,7 +180,7 @@ func bulkCreateEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 			id, err := cfg.create(c, &entity, createdBy)
 			if err != nil {
 				sentry.CaptureException(err)
-				msg := err.Error()
+				msg := internalMessage(c, err)
 				results[i] = bulkCreateResult{Error: &msg}
 				continue
 			}
@@ -220,7 +220,7 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		existing, err := cfg.get(c, id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		if existing == nil {
@@ -280,7 +280,7 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		result, err := cfg.get(c, id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 
@@ -305,7 +305,7 @@ func deleteEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persiste
 		existing, err := cfg.get(c, id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		if existing == nil {
@@ -315,7 +315,7 @@ func deleteEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persiste
 		if err := cfg.softDelete(c, id, authz.Viewer(c)); err != nil {
 			logging.Logger.Debug("deleteEntity: enter", "recordType", cfg.recordType, "id", id)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "delete_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "delete_failed", Message: internalMessage(c, err)})
 			return
 		}
 
@@ -336,7 +336,7 @@ func restoreEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persist
 		existing, err := cfg.get(c, id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		if existing == nil {
@@ -346,7 +346,7 @@ func restoreEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persist
 		if err := cfg.restore(c, id); err != nil {
 			logging.Logger.Debug("restoreEntity: enter", "recordType", cfg.recordType, "id", id)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "restore_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "restore_failed", Message: internalMessage(c, err)})
 			return
 		}
 		invalidateCachedPaths(store, cfg.listPath, cfg.listPath+"/"+id)
@@ -354,7 +354,7 @@ func restoreEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persist
 		result, err := cfg.get(c, id)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		c.Writer.Header().Set("Content-type", jsonapi.MediaType)
@@ -380,7 +380,7 @@ func listEntityVersions[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Hand
 		versions, err := cfg.listVersions(c, c.Param("id"), versionReader(c))
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		c.JSON(http.StatusOK, versions)
@@ -397,7 +397,7 @@ func getEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Handle
 		result, err := cfg.getVersion(c, c.Param("id"), version, versionReader(c))
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 			return
 		}
 		if result == nil {

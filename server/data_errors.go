@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/common.go/logging"
 )
 
 // dataErrors maps catalog-data refusals to responses. Order matters: ErrConcurrentAccept wraps
@@ -38,5 +39,16 @@ func writeDataError(c *gin.Context, err error, status int, code string) {
 			break
 		}
 	}
-	c.JSON(status, apiv.ErrorVO{Error: code, Message: err.Error()})
+	message := err.Error()
+	if status >= http.StatusInternalServerError {
+		message = internalMessage(c, err)
+	}
+	c.JSON(status, apiv.ErrorVO{Error: code, Message: message})
+}
+
+// internalMessage logs err and returns what a caller may see: server errors can name hosts,
+// collections, and queries.
+func internalMessage(c *gin.Context, err error) string {
+	logging.Logger.Error("request failed", "method", c.Request.Method, "path", c.FullPath(), "error", err)
+	return "internal error"
 }
