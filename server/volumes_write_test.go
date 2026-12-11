@@ -86,6 +86,7 @@ func newTestDepsWithAssets(t *testing.T, roles []string, assetsURL string) testD
 	r := gin.New()
 	setupVolumeHandlers(r, cacheStore, cachettl.Config{}, authzClient, assets.NewClient(assetsURL), editsession.NewStore(redisPool), nil)
 	setupSubmissionCapHandlers(r, authzClient)
+	setupCombinedReviewHandlers(r, authzClient)
 	return testDeps{Router: r, AssetsURL: assetsURL, RedisPool: redisPool, Cache: cacheStore}
 }
 
@@ -114,6 +115,7 @@ func newTestDepsDistinctProfileID(t *testing.T, roles []string, canonicalUserID 
 	r := gin.New()
 	setupVolumeHandlers(r, cacheStore, cachettl.Config{}, authzClient, assets.NewClient(assetsURL), editsession.NewStore(redisPool), nil)
 	setupSubmissionCapHandlers(r, authzClient)
+	setupCombinedReviewHandlers(r, authzClient)
 	return testDeps{Router: r, AssetsURL: assetsURL, RedisPool: redisPool, Cache: cacheStore}
 }
 
