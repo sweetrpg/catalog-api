@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -43,11 +44,12 @@ func TestNewEntityIsPublishedOnlyByAWholeVersionAccept(t *testing.T) {
 			body      any
 			want      int
 			published bool
+			state     string
 		}{
-			{"accept", map[string]any{"fields": []string{"name"}}, http.StatusBadRequest, false},
-			{"accept", nil, http.StatusOK, true},
-			{"reject", nil, http.StatusOK, false},
-			{"retract", nil, http.StatusOK, false},
+			{"accept", map[string]any{"fields": []string{"name"}}, http.StatusBadRequest, false, "submitted"},
+			{"accept", nil, http.StatusOK, true, "live"},
+			{"reject", nil, http.StatusOK, false, "rejected"},
+			{"retract", nil, http.StatusOK, false, "withdrawn"},
 		} {
 			id, err := kind.add(t.Context())
 			if err != nil {
@@ -59,6 +61,10 @@ func TestNewEntityIsPublishedOnlyByAWholeVersionAccept(t *testing.T) {
 			}
 			if got := kind.published(t.Context(), *id); got != tc.published {
 				t.Errorf("%s %s: published = %v, want %v", tc.action, kind.path, got, tc.published)
+			}
+			_, state, err := entryKinds[strings.TrimSuffix(kind.path[1:], "s")].first(t.Context(), *id)
+			if err != nil || state != tc.state {
+				t.Errorf("%s %s: state = %q, want %q (%v)", tc.action, kind.path, state, tc.state, err)
 			}
 		}
 	}
