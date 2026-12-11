@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -47,32 +46,34 @@ type entityVersionAPIConfig[T any, V any] struct {
 	// nothing in this generic flow invalidated it before, so a newly created record (or an
 	// applied/accepted edit) stayed invisible in list/detail responses for the rest of
 	// CACHE_TTLS' window.
-	listPath          string
-	fields            map[string]entityFieldAccessor[T]
-	arrayFields       map[string]entityArrayFieldAccessor[T]
-	get               func(c *gin.Context, id string) (*T, error)
-	create            func(c *gin.Context, entity *T, createdBy string) (*string, error)
+	listPath      string
+	fields        map[string]entityFieldAccessor[T]
+	arrayFields   map[string]entityArrayFieldAccessor[T]
+	get           func(c *gin.Context, id string) (*T, error)
+	create        func(c *gin.Context, entity *T, createdBy string) (*string, error)
+	createPending func(c *gin.Context, entity *T, submittedBy string) (*string, error)
+	// setUpdatedBy names the editor; the data layer stores it as the version's submitted_by.
+	setUpdatedBy      func(entity *T, userID string)
 	createVersion     func(c *gin.Context, id string, entity *T, state catalogmodels.VersionState) (*V, error)
 	listVersions      func(c *gin.Context, id string, reader data.VersionReader) ([]*V, error)
 	getVersion        func(c *gin.Context, id string, version int, reader data.VersionReader) (*V, error)
 	acceptVersion     func(c *gin.Context, id string, version int, selectedFields []string, reviewedBy string, reviewNote *string) (*V, []string, error)
 	rejectVersion     func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error
-	retractVersion    func(c *gin.Context, id string, version int, submitterID string) (*V, error)
 	setCurrentVersion func(c *gin.Context, id string, version int) (*V, error)
 	softDelete        func(c *gin.Context, id string, deletedBy string) error
 	restore           func(c *gin.Context, id string) error
 	versionState      func(*V) string
 	versionNumber     func(*V) int
+	baseVersion       func(*V) *int
+	versionRef        func(*V) versionRef
 	// onPublishEvent is called after successful persistence to publish events.
 	// action is one of: "created", "updated", "deleted".
 	// data is the entity's current state (or null for delete).
 	onPublishEvent func(c *gin.Context, id string, revision int, action string, data T)
 }
 
-// createEntityVersion creates a brand-new record, always live - unlike patchEntityVersion, there
-// is no "submitted for review" state for a record that doesn't exist yet to compare a submission
-// against, so every role able to reach this route (writeRoles - admin/editor/submitter, same as
-// patchEntityVersion's own gate) creates the record directly.
+// createEntityVersion creates a brand-new record: live for editor and admin, and for a submitter
+// either live or pending review, per createsPending.
 func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var entity T
@@ -82,14 +83,36 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 			return
 		}
 
-		id, err := cfg.create(c, &entity, authz.Viewer(c))
+		pending, ok := createsPending(c)
+		if !ok {
+			return
+		}
+		var id *string
+		var err error
+		if pending {
+			err = withSlot(c, cfg.recordType, func() (string, int, error) {
+				created, err := cfg.createPending(c, &entity, authz.Viewer(c))
+				if err != nil || created == nil {
+					return "", 0, err
+				}
+				id = created
+				return *created, 1, nil
+			})
+		} else {
+			id, err = cfg.create(c, &entity, authz.Viewer(c))
+		}
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusInternalServerError, "create_failed")
 			return
 		}
 		if id == nil {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: "no id returned"})
+			return
+		}
+		// Nothing public changed yet: caches and the created event wait for the accept.
+		if pending {
+			writePendingCreate(c, *id)
 			return
 		}
 		invalidateCachedPaths(store, cfg.listPath, cfg.listPath+"/"+*id)
@@ -185,40 +208,11 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		// Bound to json.RawMessage rather than *string so a field can be either a string
 		// (cfg.fields) or an array (cfg.arrayFields, e.g. license tags) - each raw value is
 		// unmarshaled against whichever map recognizes its key below.
-		var req map[string]json.RawMessage
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		stringValues, arrayValues, ok := bindPatchFields(c, cfg)
+		if !ok {
 			return
 		}
-
-		stringValues := make(map[string]string, len(req))
-		arrayValues := make(map[string][]string, len(req))
-		hasKnownField := false
-		for field, raw := range req {
-			if len(raw) == 0 || string(raw) == "null" {
-				continue
-			}
-			if _, known := cfg.fields[field]; known {
-				var s string
-				if err := json.Unmarshal(raw, &s); err != nil {
-					c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
-					return
-				}
-				stringValues[field] = s
-				hasKnownField = true
-				continue
-			}
-			if _, known := cfg.arrayFields[field]; known {
-				var a []string
-				if err := json.Unmarshal(raw, &a); err != nil {
-					c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
-					return
-				}
-				arrayValues[field] = a
-				hasKnownField = true
-			}
-		}
-		if !hasKnownField {
+		if len(stringValues)+len(arrayValues) == 0 {
 			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "no recognized fields to change"})
 			return
 		}
@@ -242,16 +236,31 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 			cfg.arrayFields[field].set(&updated, value)
 		}
 
+		// updated is a copy of the live record, which still names its last editor.
+		cfg.setUpdatedBy(&updated, authz.Viewer(c))
+
 		roles := authz.Roles(c)
 		state := catalogmodels.VersionStateSubmitted
 		if authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor) {
 			state = catalogmodels.VersionStateLive
 		}
 
-		version, err := cfg.createVersion(c, id, &updated, state)
+		var version *V
+		submit := func() (string, int, error) {
+			version, err = cfg.createVersion(c, id, &updated, state)
+			if err != nil || version == nil {
+				return "", 0, err
+			}
+			return id, cfg.versionNumber(version), nil
+		}
+		if state == catalogmodels.VersionStateSubmitted {
+			err = withSlot(c, cfg.recordType, submit)
+		} else {
+			_, _, err = submit()
+		}
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusInternalServerError, "update_failed")
 			return
 		}
 		if version == nil {
@@ -417,17 +426,32 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		if req.Fields != nil {
 			selectedFields = *req.Fields
 		}
+		// Only volumes have links to keep; ignoring a veto would accept what the reviewer refused.
+		if !req.Vetoes.empty() {
+			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_veto", Message: "this record type takes no vetoes"})
+			return
+		}
+		// Read before the accept: a version with no base publishes the record for the first time.
+		submitted, err := cfg.getVersion(c, id, version, internalReader)
+		if err != nil {
+			writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+			return
+		}
+		var base *int
+		if submitted != nil {
+			base = cfg.baseVersion(submitted)
+		}
 		accepted, conflicts, err := cfg.acceptVersion(c, id, version, selectedFields, authz.Viewer(c), nil)
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "accept_failed")
 			return
 		}
 
 		if cfg.onPublishEvent != nil {
 			result, err := cfg.get(c, id)
 			if err == nil && result != nil {
-				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), "updated", *result)
+				cfg.onPublishEvent(c, id, cfg.versionNumber(accepted), publishAction(base), *result)
 			}
 		}
 
@@ -456,35 +480,26 @@ func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Han
 		if req.Note != "" {
 			note = &req.Note
 		}
-		if err := cfg.rejectVersion(c, id, version, authz.Viewer(c), note); err != nil {
-			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "reject_failed", Message: err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: "rejected"})
-	}
-}
-
-// retractEntityVersion lets the original submitter withdraw their own pending submission.
-func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		id := c.Param("id")
-		version, ok := entityVersionParam(c)
+		mode, ok := rejectMode(c, req.Mode)
 		if !ok {
 			return
 		}
-		retracted, err := cfg.retractVersion(c, id, version, authz.Viewer(c))
-		logging.Logger.Debug("retractEntityVersion: enter", "recordType", cfg.recordType, "id", id, "version", version)
-		if errors.Is(err, data.ErrVersionNotFound) {
-			c.JSON(http.StatusNotFound, apiv.ErrorVO{})
-			return
-		}
+		state, err := applyRejection(c.Request.Context(), mode, cfg.recordType, id, version, authz.Viewer(c), note, func() error {
+			return cfg.rejectVersion(c, id, version, authz.Viewer(c), note)
+		})
 		if err != nil {
 			sentry.CaptureException(err)
-			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "retract_failed", Message: err.Error()})
+			writeDataError(c, err, http.StatusBadRequest, "reject_failed")
 			return
 		}
-		c.JSON(http.StatusOK, reviewVersionResponse{Version: cfg.versionNumber(retracted), State: cfg.versionState(retracted)})
+		c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(state)})
+	}
+}
+
+// retractEntityVersion lets the original submitter withdraw their submitted or returned version.
+func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		withdrawSubmission(c, cfg.recordType)
 	}
 }
 
@@ -509,4 +524,39 @@ func setCurrentEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 		publishCurrentEntity(c, cfg, id, "updated", cfg.versionNumber(result))
 		c.JSON(http.StatusOK, result)
 	}
+}
+
+// bindPatchFields reads the body's recognized fields. It writes the response when ok is false.
+func bindPatchFields[T any, V any](c *gin.Context, cfg entityVersionAPIConfig[T, V]) (map[string]string, map[string][]string, bool) {
+	var req map[string]json.RawMessage
+	if err := c.ShouldBindJSON(&req); err != nil && err.Error() != "EOF" {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+		return nil, nil, false
+	}
+
+	stringValues := make(map[string]string, len(req))
+	arrayValues := make(map[string][]string, len(req))
+	for field, raw := range req {
+		if len(raw) == 0 || string(raw) == "null" {
+			continue
+		}
+		if _, known := cfg.fields[field]; known {
+			var s string
+			if err := json.Unmarshal(raw, &s); err != nil {
+				c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
+				return nil, nil, false
+			}
+			stringValues[field] = s
+			continue
+		}
+		if _, known := cfg.arrayFields[field]; known {
+			var a []string
+			if err := json.Unmarshal(raw, &a); err != nil {
+				c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: field + ": " + err.Error()})
+				return nil, nil, false
+			}
+			arrayValues[field] = a
+		}
+	}
+	return stringValues, arrayValues, true
 }

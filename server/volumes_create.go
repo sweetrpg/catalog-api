@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/getsentry/sentry-go"
@@ -11,6 +13,7 @@ import (
 	"github.com/google/jsonapi"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
@@ -30,23 +33,29 @@ type createVolumeRequest struct {
 	PublisherIDs   []string          `json:"publisherIds"`
 	StudioIDs      []string          `json:"studioIds"`
 	SystemIDs      []string          `json:"systemIds"`
+	LicenseIDs     []string          `json:"licenseIds"`
 	CoverAssetId   string            `json:"coverAssetId"`
 	SampleAssetIds []string          `json:"sampleAssetIds"`
+	Credits        []creditRequest   `json:"credits"`
+	// ReservationID is the submitter's "new" draft reservation, whose slot the volume takes.
+	ReservationID string `json:"reservationId"`
 }
 
 // Create a volume.
 //
 //	@Summary		Create a volume
-//	@Description	Creates a new volume. Like POST /publishers, a brand-new record is live immediately for every write role - there is no prior version for a submission to be reviewed against. Title is required.
+//	@Description	Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
 //	@Tags			volumes
 //	@Accept			json
 //	@Produce		json
 //	@Param			request	body		createVolumeRequest	true	"Volume to create"
 //	@Success		201		{object}	interface{}
+//	@Success		202		{object}	pendingCreateResponse
 //	@Failure		400		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
+//	@Failure		503		{object}	apiv.ErrorVO
 //	@Router			/volumes [post]
-func createVolume(c *gin.Context, store persistence.CacheStore) {
+func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
 	var req createVolumeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
@@ -64,7 +73,24 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 		return
 	}
 
+	pending, ok := createsPending(c)
+	if !ok {
+		return
+	}
+	// A pending volume's uploads are promoted at accept, so they must be the caller's own.
+	if pending && !checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds) {
+		return
+	}
+
 	subject := authz.Viewer(c)
+	owner := ""
+	if pending {
+		owner = subject
+	}
+	if err := checkCreate(c.Request.Context(), req, owner); err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
 	newVolume := vo.VolumeVO{
 		Title:          req.Title,
 		Description:    req.Description,
@@ -81,6 +107,9 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	for _, id := range req.StudioIDs {
 		newVolume.Studios = append(newVolume.Studios, &vo.StudioVO{ID: id})
 	}
+	for _, id := range req.LicenseIDs {
+		newVolume.Licenses = append(newVolume.Licenses, &vo.LicenseVO{ID: id})
+	}
 	for _, id := range req.SystemIDs {
 		newVolume.Systems = append(newVolume.Systems, &vo.SystemVO{ID: id})
 	}
@@ -88,17 +117,41 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	newVolume.CreatedBy = subject
 	newVolume.UpdatedBy = subject
 
-	id, err := data.AddVolume(c.Request.Context(), &newVolume)
+	var id *string
+	var err error
+	if pending {
+		var cover *string
+		if req.CoverAssetId != "" {
+			cover = &req.CoverAssetId
+		}
+		err = submitVolume(c, req.ReservationID, data.NewRecord, func(ctx context.Context) (string, int, error) {
+			created, err := data.AddPendingVolumeWithCredits(ctx, &newVolume, subject, cover, req.SampleAssetIds, pendingCredits(req.Credits))
+			if err != nil || created == nil {
+				return "", 0, err
+			}
+			id = created
+			return *created, 1, nil
+		})
+	} else {
+		id, err = data.AddVolume(c.Request.Context(), &newVolume)
+	}
 	if err != nil {
 		logging.Logger.Error("createVolume: add failed", "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "create_failed")
 		return
 	}
 	if id == nil {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "create_failed", Message: "no id returned"})
 		return
 	}
+	// Nothing public changed yet: caches and the created event wait for the accept.
+	if pending {
+		logging.Logger.Info("createVolume: submitted", "id", *id, "submittedBy", subject)
+		writePendingCreate(c, *id)
+		return
+	}
+	missing := publishCredits(c, store, *id, req.Credits, subject)
 	volumeEventPublisher.PublishEntityCreated(c.Request.Context(), "volume", *id, 1, map[string]interface{}{
 		"title": req.Title,
 	})
@@ -113,6 +166,11 @@ func createVolume(c *gin.Context, store persistence.CacheStore) {
 	}
 
 	logging.Logger.Info("createVolume: created", "id", *id, "createdBy", subject)
+	// The volume is published whatever happens to its credits; the header names the ones that
+	// didn't save, since the JSON:API body is the record.
+	for _, credit := range missing {
+		c.Writer.Header().Add("X-Missing-Credit", credit.PersonID+":"+url.QueryEscape(credit.ContributionType))
+	}
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	c.Writer.WriteHeader(http.StatusCreated)
 	if err := jsonapi.MarshalPayload(c.Writer, result); err != nil {

@@ -210,6 +210,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/my-submissions/decided": {
+            "get": {
+                "description": "The caller's returned, rejected, withdrawn, and accepted submissions of one type, with review notes, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "List own returned and decided submissions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.decidedSubmissionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/persons": {
             "get": {
                 "description": "Lists the persons in the database.",
@@ -460,6 +513,52 @@ const docTemplate = `{
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {}
+                    }
+                }
+            }
+        },
+        "/review-queue/unfinished": {
+            "get": {
+                "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it when can_cancel is true.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "List accepts and rejections that stopped partway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.unfinishedBundlesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
                     }
                 }
             }
@@ -738,6 +837,26 @@ const docTemplate = `{
                 }
             }
         },
+        "/submission-settings": {
+            "get": {
+                "description": "Whether submitter creates wait for review: \"on\", \"off\", or \"unavailable\".",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get submission settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionSettingsResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/systems": {
             "get": {
                 "description": "Lists the systems in the database.",
@@ -831,6 +950,39 @@ const docTemplate = `{
             }
         },
         "/users/{userId}/submission-cap": {
+            "get": {
+                "description": "admin only. Each type's limit, where it comes from, and slots in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get a user's submission caps",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "userId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionCapsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
             "put": {
                 "description": "admin only. Omit \"cap\" (or pass null) to clear the override, falling the user back to the platform default.",
                 "consumes": [
@@ -868,6 +1020,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.submissionCapResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -879,7 +1037,7 @@ const docTemplate = `{
         },
         "/vocabularies/{type}": {
             "get": {
-                "description": "Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Format is editor/admin only.",
+                "description": "Lists every value in the given shared vocabulary (contribution-type, property-name, or format). Submitters may read every type but add none.",
                 "produces": [
                     "application/json"
                 ],
@@ -901,12 +1059,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/server.vocabularyResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
@@ -969,6 +1121,167 @@ const docTemplate = `{
                 }
             }
         },
+        "/volume-drafts": {
+            "get": {
+                "description": "The caller's live draft and those that expired in the last 30 days, latest expiry first. Reading doesn't renew. Delete an expired one to dismiss it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volume-drafts"
+                ],
+                "summary": "List own volume drafts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/server.listedDraft"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Required before a submitter's draft is saved. Reserving again for the same record renews it. editor/admin, and gating off, return required=false.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volume-drafts"
+                ],
+                "summary": "Reserve a volume draft slot",
+                "parameters": [
+                    {
+                        "description": "Record to draft",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.reserveDraftRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.draftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/volume-drafts/{draftId}": {
+            "delete": {
+                "description": "Call after discarding a draft. Releasing one already gone succeeds.",
+                "tags": [
+                    "volume-drafts"
+                ],
+                "summary": "Release a volume draft slot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reservation ID",
+                        "name": "draftId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/volume-drafts/{draftId}/renew": {
+            "put": {
+                "description": "Restarts the expiry; call on each save or upload.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volume-drafts"
+                ],
+                "summary": "Renew a volume draft slot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reservation ID",
+                        "name": "draftId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.draftResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/volumes": {
             "get": {
                 "description": "Lists the volumes in the database.",
@@ -991,7 +1304,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a new volume. Like POST /publishers, a brand-new record is live immediately for every write role - there is no prior version for a submission to be reviewed against. Title is required.",
+                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1018,6 +1331,12 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {}
                     },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingCreateResponse"
+                        }
+                    },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
@@ -1026,6 +1345,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1267,6 +1592,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1494,6 +1825,64 @@ const docTemplate = `{
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "editor/admin only. Refused once the volume is published, or once live images may have been overwritten.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "Cancel an unfinished volume accept",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Volume ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Submitted version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.cancelAcceptResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1680,6 +2069,112 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "description": "editor/admin only. Refused once the volume is published, or once live images may have been overwritten.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "Cancel an unfinished volume accept",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Volume ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Submitted version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.cancelAcceptResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/volumes/{id}/versions/{version}/resubmit": {
+            "post": {
+                "description": "Owner only. Applies the caller's edit session for this volume, if any, then ends it and releases its draft reservation. Keeps the submission's slot.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "volumes"
+                ],
+                "summary": "Resubmit a returned volume submission",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Volume ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Returned version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/server.submittedVersionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
             }
         },
         "/volumes/{id}/versions/{version}/retract": {
@@ -1738,15 +2233,47 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "models.AcceptDecision": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "decision": {
+                    "type": "string"
+                },
+                "entry_id": {
+                    "type": "string"
+                },
+                "entry_type": {
+                    "type": "string"
+                }
+            }
+        },
         "server.acceptVersionRequest": {
             "type": "object",
             "properties": {
+                "decisions": {
+                    "description": "Decisions say what to do with each unpublished record the submission links to. They can't\nbe combined with fields or vetoes.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
+                },
                 "fields": {
                     "description": "Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the\nkey omitted entirely) means accept every changed field.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "vetoes": {
+                    "description": "Vetoes are link changes to refuse: removals to keep, or additions to leave off.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/server.removalVetoes"
+                        }
+                    ]
                 }
             }
         },
@@ -1755,6 +2282,18 @@ const docTemplate = `{
             "properties": {
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "server.cancelAcceptResponse": {
+            "type": "object",
+            "properties": {
+                "published": {
+                    "description": "Published are the entries the accept had already published; they stay published.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
                 }
             }
         },
@@ -1787,11 +2326,23 @@ const docTemplate = `{
                 "coverAssetId": {
                     "type": "string"
                 },
+                "credits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
+                },
                 "description": {
                     "type": "string"
                 },
                 "format": {
                     "type": "string"
+                },
+                "licenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "notes": {
                     "type": "string"
@@ -1807,6 +2358,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "reservationId": {
+                    "description": "ReservationID is the submitter's \"new\" draft reservation, whose slot the volume takes.",
+                    "type": "string"
                 },
                 "sampleAssetIds": {
                     "type": "array",
@@ -1837,6 +2392,17 @@ const docTemplate = `{
                 }
             }
         },
+        "server.creditEntry": {
+            "type": "object",
+            "properties": {
+                "personId": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
         "server.creditRequest": {
             "type": "object",
             "properties": {
@@ -1844,6 +2410,70 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "personId": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.decidedSubmissionsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "Items are version objects of the requested type."
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.draftResponse": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "recordId": {
+                    "type": "string"
+                },
+                "required": {
+                    "description": "Required is false when the caller needs no reservation to keep a draft.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "server.entryDecision": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "decision": {
+                    "description": "Decision is publish, leave_out, reject_return, or reject_remove.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.listedDraft": {
+            "type": "object",
+            "properties": {
+                "expired": {
+                    "type": "boolean"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "recordId": {
                     "type": "string"
                 }
             }
@@ -1865,6 +2495,12 @@ const docTemplate = `{
                 },
                 "format": {
                     "type": "string"
+                },
+                "licenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "notes": {
                     "type": "string"
@@ -1917,6 +2553,20 @@ const docTemplate = `{
                 }
             }
         },
+        "server.pendingCreateResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "server.pendingStagedAssetsResponse": {
             "type": "object",
             "properties": {
@@ -1962,8 +2612,88 @@ const docTemplate = `{
         "server.rejectVersionRequest": {
             "type": "object",
             "properties": {
+                "decisions": {
+                    "description": "Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or\nreject_remove. Required while gating is on.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
+                },
+                "mode": {
+                    "description": "Mode is \"return\" (the submitter revises it) or \"remove\". Required while gating is on.",
+                    "type": "string"
+                },
                 "note": {
                     "type": "string"
+                }
+            }
+        },
+        "server.removalVetoes": {
+            "type": "object",
+            "properties": {
+                "addedLicenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "addedPersonIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "addedPublisherIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "addedStudioIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removedCredits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditEntry"
+                    }
+                },
+                "removedLicenseIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removedPublisherIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "removedStudioIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "server.reserveDraftRequest": {
+            "type": "object",
+            "required": [
+                "recordId"
+            ],
+            "properties": {
+                "recordId": {
+                    "description": "RecordID is the volume being edited, or \"new\".",
+                    "type": "string"
+                },
+                "revisesVersion": {
+                    "description": "RevisesVersion is the caller's returned or pending version the draft revises; the draft\nthen shares that submission's slot.",
+                    "type": "integer"
                 }
             }
         },
@@ -1974,6 +2704,25 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                },
+                "creditsIncomplete": {
+                    "description": "CreditsIncomplete is set when saving credits failed, including a removal.",
+                    "type": "boolean"
+                },
+                "kept": {
+                    "description": "Kept lists the vetoed removals still on the published volume.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/server.removalVetoes"
+                        }
+                    ]
+                },
+                "missingCredits": {
+                    "description": "MissingCredits are a new volume's credits that may not have saved; the volume is published.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
                     }
                 },
                 "state": {
@@ -1989,6 +2738,10 @@ const docTemplate = `{
             "properties": {
                 "cap": {
                     "type": "integer"
+                },
+                "type": {
+                    "description": "Type is the entity type the cap applies to; empty means volume.",
+                    "type": "string"
                 }
             }
         },
@@ -1998,7 +2751,51 @@ const docTemplate = `{
                 "cap": {
                     "type": "integer"
                 },
+                "type": {
+                    "type": "string"
+                },
                 "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionCapUsage": {
+            "type": "object",
+            "properties": {
+                "inUse": {
+                    "type": "integer"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "\"override\" or \"default\"",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionCapsResponse": {
+            "type": "object",
+            "properties": {
+                "caps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.submissionCapUsage"
+                    }
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.submissionSettingsResponse": {
+            "type": "object",
+            "properties": {
+                "gating": {
+                    "description": "Gating is \"on\", \"off\", or \"unavailable\" when the setting is missing or invalid, in which\ncase submitter creates are refused.",
                     "type": "string"
                 }
             }
@@ -2042,6 +2839,58 @@ const docTemplate = `{
                 }
             }
         },
+        "server.unfinishedBundleVO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "description": "Action is \"accept\" or \"reject\"; resume by POSTing that action on the version.",
+                    "type": "string"
+                },
+                "can_cancel": {
+                    "description": "CanCancel is true when DELETE on the action drops the plan.",
+                    "type": "boolean"
+                },
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.AcceptDecision"
+                    }
+                },
+                "mode": {
+                    "description": "Mode (\"return\" or \"remove\") and Note are the rejection's; empty for an accept.",
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "record_id": {
+                    "type": "string"
+                },
+                "started_by": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedBundlesResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.unfinishedBundleVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "server.vocabularyResponse": {
             "type": "object",
             "properties": {
@@ -2053,6 +2902,17 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "vo.CreditVO": {
+            "type": "object",
+            "properties": {
+                "personId": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
                 }
             }
         },
@@ -2345,7 +3205,8 @@ const docTemplate = `{
                 "archived",
                 "rejected",
                 "partially_accepted",
-                "withdrawn"
+                "withdrawn",
+                "returned"
             ],
             "x-enum-varnames": [
                 "VersionStateSubmitted",
@@ -2353,7 +3214,8 @@ const docTemplate = `{
                 "VersionStateArchived",
                 "VersionStateRejected",
                 "VersionStatePartiallyAccepted",
-                "VersionStateWithdrawn"
+                "VersionStateWithdrawn",
+                "VersionStateReturned"
             ]
         },
         "vo.VolumeVersionVO": {
@@ -2382,6 +3244,13 @@ const docTemplate = `{
                 },
                 "notes": {
                     "type": "string"
+                },
+                "pendingCredits": {
+                    "description": "PendingCredits are the credits the version proposes. BaseCredits and the accept record are\nfor catalog-api's review and are not serialized.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/vo.CreditVO"
+                    }
                 },
                 "properties": {
                     "type": "array",
@@ -2434,6 +3303,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/vo.StudioVO"
                     }
+                },
+                "submissionId": {
+                    "type": "string"
                 },
                 "submittedAt": {
                     "type": "string"

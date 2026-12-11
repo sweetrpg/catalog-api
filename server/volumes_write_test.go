@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -32,6 +33,8 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	_ = os.Setenv(constants.DB_URI, os.Getenv("TEST_DB_URI"))
+	// Creates are refused unless gating is set; tests of the gate override it.
+	_ = os.Setenv("SUBMISSION_GATING", gatingOff)
 	logging.Init()
 	database.SetupDatabase()
 	gin.SetMode(gin.TestMode)
@@ -694,7 +697,7 @@ func TestReviewingAlreadyReviewedVersionReturns400(t *testing.T) {
 	}
 }
 
-func TestAcceptFlagsConflictWithoutApplyingStaleValue(t *testing.T) {
+func TestAcceptRefusesWhenTheOnlyChangeConflicts(t *testing.T) {
 	seed := seedVolume(t, "Original Title")
 	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
 	doPatch(t, submitter, "/volumes/"+seed.ID, map[string]string{"title": "Submitter's Title"})
@@ -704,13 +707,9 @@ func TestAcceptFlagsConflictWithoutApplyingStaleValue(t *testing.T) {
 	doPatch(t, editor, "/volumes/"+seed.ID, map[string]string{"title": "Editor's Direct Edit"})
 
 	rec := doPost(t, editor, fmt.Sprintf("/volumes/%s/versions/2/accept", seed.ID), nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d, body: %s", rec.Code, http.StatusOK, rec.Body.String())
-	}
-	var resp reviewVersionResponse
-	_ = json.Unmarshal(rec.Body.Bytes(), &resp)
-	if len(resp.Conflicts) != 1 || resp.Conflicts[0] != "title" {
-		t.Errorf("Conflicts = %v, want [title]", resp.Conflicts)
+	// The only change conflicts, so nothing would apply and the accept is refused.
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "no_changes_accepted") {
+		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
 	}
 
 	got, err := data.GetVolume(t.Context(), seed.ID)

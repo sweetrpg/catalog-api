@@ -59,11 +59,11 @@ func TestListVocabularyUnknownType404s(t *testing.T) {
 	}
 }
 
-func TestListFormatRestrictedToEditorAdmin(t *testing.T) {
+func TestSubmitterMayReadFormats(t *testing.T) {
 	r := newVocabTestRouter(t, []string{authz.RoleSubmitter})
 	rec := doGet(t, r, "/vocabularies/format")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d, body: %s", rec.Code, http.StatusForbidden, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d, body: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 }
 

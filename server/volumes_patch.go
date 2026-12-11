@@ -38,9 +38,8 @@ const maxSampleAssetIds = 5
 // patchVolumeRequest's fields are pointers so an absent field (nil) is distinguishable from an
 // explicit empty string/omitted array - only present fields are part of the edit/submission.
 //
-// Properties/PublisherIDs/StudioIDs/SystemIDs/Credits/Format/CoverAssetId/SampleAssetIds are
-// editor/admin-only by policy (see hasEditorOnlyFields) - a submitter request touching any of
-// them is rejected with a clear error rather than silently dropping the field.
+// Properties/SystemIDs/Format/CoverAssetId/SampleAssetIds are editor/admin-only by policy (see
+// hasEditorOnlyFields) - a submitter request touching any of them is rejected with a clear error rather than silently dropping the field.
 type patchVolumeRequest struct {
 	Title        *string            `json:"title"`
 	Description  *string            `json:"description"`
@@ -49,6 +48,7 @@ type patchVolumeRequest struct {
 	Properties   *[]propertyRequest `json:"properties"`
 	PublisherIDs *[]string          `json:"publisherIds"`
 	StudioIDs    *[]string          `json:"studioIds"`
+	LicenseIDs   *[]string          `json:"licenseIds"`
 	SystemIDs    *[]string          `json:"systemIds"`
 	// SystemTitles is an advisory id->title hint from the caller (e.g. the edit dialog's
 	// already-loaded system names); catalog-api overwrites it from an authoritative
@@ -63,8 +63,7 @@ type patchVolumeRequest struct {
 // hasEditorOnlyFields reports whether req touches a field that's editor/admin-only by policy
 // (see patchVolumeRequest's doc comment).
 func (req patchVolumeRequest) hasEditorOnlyFields() bool {
-	return req.Properties != nil || req.PublisherIDs != nil || req.StudioIDs != nil ||
-		req.SystemIDs != nil || req.Credits != nil || req.Format != nil ||
+	return req.Properties != nil || req.SystemIDs != nil || req.Format != nil ||
 		req.CoverAssetId != nil || req.SampleAssetIds != nil
 }
 
@@ -102,7 +101,7 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 		return
 	}
 
-	// Properties/PublisherIDs/StudioIDs never count as submittable (see hasEditorOnlyFields' doc
+	// Editor-only fields never count as submittable (see hasEditorOnlyFields' doc
 	// comment) - without this, an editor's request touching only those fields would 400 here
 	// before ever reaching the role check below that's supposed to allow it.
 	if !req.hasSubmittableFields() && !req.hasEditorOnlyFields() {
@@ -131,7 +130,7 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 		logging.Logger.Warn("patchVolume: submitter rejected editor-only fields", "id", id)
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{
 			Error:   "unsupported_field",
-			Message: "properties, publisherIds, studioIds, systemIds, credits, format, coverAssetId, and sampleAssetIds can't be submitted - an editor or admin must make this change directly",
+			Message: "properties, systemIds, format, coverAssetId, and sampleAssetIds can't be submitted - an editor or admin must make this change directly",
 		})
 		return
 	}
@@ -145,11 +144,12 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 }
 
 // hasSubmittableFields reports whether req touches a field a submitter is allowed to change
-// directly (title/description/notes/tags - tags are free-text labels, same policy as license
-// tags) - the fields patchRequestDiff used to diff before the version model made per-field
+// directly (title/description/notes/tags, and the publisher/studio/license/credit lists, which
+// are held for review) - the fields patchRequestDiff used to diff before the version model made per-field
 // diffing unnecessary.
 func (req patchVolumeRequest) hasSubmittableFields() bool {
-	return req.Title != nil || req.Description != nil || req.Notes != nil || req.Tags != nil
+	return req.Title != nil || req.Description != nil || req.Notes != nil || req.Tags != nil ||
+		req.PublisherIDs != nil || req.StudioIDs != nil || req.LicenseIDs != nil || req.Credits != nil
 }
 
 // applyVolumePatch merges req's present fields into existing and creates a new version with the
@@ -164,6 +164,14 @@ func applyVolumePatch(
 	store persistence.CacheStore,
 ) bool {
 	logging.Logger.Debug("applyVolumePatch: enter", "id", existing.ID, "state", string(state))
+	// A submitter may link their own pending records; the accept requires a decision on them.
+	owner := ""
+	if state == catalogmodels.VersionStateSubmitted {
+		owner = authz.Viewer(c)
+	}
+	if !checkPatchReferences(c, existing, req, owner) {
+		return false
+	}
 	updated := *existing
 	if req.Title != nil {
 		updated.Title = *req.Title
@@ -188,20 +196,7 @@ func applyVolumePatch(
 		}
 		updated.Properties = props
 	}
-	if req.PublisherIDs != nil {
-		publishers := make([]*vo.PublisherVO, len(*req.PublisherIDs))
-		for i, id := range *req.PublisherIDs {
-			publishers[i] = &vo.PublisherVO{ID: id}
-		}
-		updated.Publishers = publishers
-	}
-	if req.StudioIDs != nil {
-		studios := make([]*vo.StudioVO, len(*req.StudioIDs))
-		for i, id := range *req.StudioIDs {
-			studios[i] = &vo.StudioVO{ID: id}
-		}
-		updated.Studios = studios
-	}
+	applyLinks(&updated, req)
 	if req.SystemIDs != nil {
 		systems := make([]*vo.SystemVO, len(*req.SystemIDs))
 		for i, id := range *req.SystemIDs {
@@ -239,7 +234,8 @@ func applyVolumePatch(
 		c.Request.Context(), updated.Systems, mergeTitleHints(existing.SystemTitles, reqHint),
 	)
 
-	if req.Credits != nil {
+	// A submitted edit's credits are held on the version until it is accepted.
+	if req.Credits != nil && state == catalogmodels.VersionStateLive {
 		affectedPersons, err := applyCreditsDiff(c, existing.ID, *req.Credits, updated.UpdatedBy)
 		if err != nil {
 			logging.Logger.Error("applyVolumePatch: credits diff failed", "id", existing.ID, "error", err)
@@ -247,17 +243,34 @@ func applyVolumePatch(
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
 			return false
 		}
-		// Contributions live in their own collection, not on the versioned volume, so a credits
-		// change takes effect immediately regardless of `state` - bust the cache now, not only
-		// on the live path where invalidateVolumeAssociationCache runs.
+		// Contributions live in their own collection, so invalidateVolumeAssociationCache below
+		// doesn't cover them.
 		invalidateVolumeCreditsCache(store, existing.ID, affectedPersons)
 	}
 
-	version, err := data.UpdateVolume(c.Request.Context(), existing.ID, &updated, state)
+	var version *vo.VolumeVersionVO
+	var err error
+	submit := func() (string, int, error) {
+		if state == catalogmodels.VersionStateSubmitted {
+			version, err = data.CreateSubmittedVolumeEdit(c.Request.Context(), existing.ID, &updated,
+				updated.UpdatedBy, nil, nil, submittedCredits(req))
+		} else {
+			version, err = data.UpdateVolume(c.Request.Context(), existing.ID, &updated, state)
+		}
+		if err != nil || version == nil {
+			return "", 0, err
+		}
+		return existing.ID, version.Version, nil
+	}
+	if state == catalogmodels.VersionStateSubmitted {
+		err = withSlot(c, recordTypeVolume, submit)
+	} else {
+		_, _, err = submit()
+	}
 	if err != nil {
 		logging.Logger.Error("applyVolumePatch: update failed", "id", existing.ID, "state", string(state), "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "update_failed")
 		return false
 	}
 	if version == nil {
@@ -278,7 +291,7 @@ func applyVolumePatch(
 
 	logging.Logger.Info("applyVolumePatch: live version applied", "id", existing.ID, "version", version.Version, "updatedBy", updated.UpdatedBy)
 
-	if req.PublisherIDs != nil || req.StudioIDs != nil || req.SystemIDs != nil {
+	if req.PublisherIDs != nil || req.StudioIDs != nil || req.LicenseIDs != nil || req.SystemIDs != nil {
 		invalidateVolumeAssociationCache(store, existing, &updated)
 	}
 
@@ -329,6 +342,10 @@ func applyCreditsDiff(c *gin.Context, volumeID string, desired []creditRequest, 
 
 	have := make(map[creditKey]string, len(existing))
 	for _, contribution := range existing {
+		// A credit whose person no longer reads as published is left alone.
+		if contribution.Person == nil {
+			continue
+		}
 		have[creditKey{contribution.Person.ID, contribution.Role}] = contribution.ID
 		if !wanted[creditKey{contribution.Person.ID, contribution.Role}] {
 			if _, err := data.DeleteContribution(c.Request.Context(), contribution.ID); err != nil {

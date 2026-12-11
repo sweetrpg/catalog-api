@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/gin-contrib/cache"
 	"github.com/gin-contrib/cache/persistence"
+	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
@@ -49,6 +50,18 @@ func invalidateVolumeCreditsCache(store persistence.CacheStore, volumeID string,
 	paths := []string{"/contributions", "/volumes/" + volumeID}
 	for _, pid := range personIDs {
 		paths = append(paths, "/persons/"+pid, "/persons/"+pid+"/volumes")
+	}
+	invalidateCachedPaths(store, paths...)
+}
+
+// invalidatePublishedEntries busts the lists and pages of the records a plan published.
+func invalidatePublishedEntries(store persistence.CacheStore, record catalogmodels.AcceptRecord) {
+	var paths []string
+	for _, d := range record.Decisions {
+		if d.Decision == catalogmodels.AcceptDecisionPublish {
+			list := "/" + d.EntryType + "s"
+			paths = append(paths, list, list+"/"+d.EntryID, list+"/"+d.EntryID+"/volumes")
+		}
 	}
 	invalidateCachedPaths(store, paths...)
 }

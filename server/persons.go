@@ -33,6 +33,11 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 		entity.CreatedBy = createdBy
 		return data.AddPerson(c.Request.Context(), entity)
 	},
+	setUpdatedBy: func(v *vo.PersonVO, userID string) { v.UpdatedBy = userID },
+	createPending: func(c *gin.Context, entity *vo.PersonVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingPerson(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.PersonVO, state catalogmodels.VersionState) (*vo.PersonVersionVO, error) {
 		return data.UpdatePerson(c.Request.Context(), id, entity, state)
 	},
@@ -48,9 +53,6 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectPersonVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.PersonVersionVO, error) {
-		return data.RetractPersonVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.PersonVersionVO, error) {
 		return data.SetCurrentPersonVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -62,6 +64,10 @@ var personVersionConfig = entityVersionAPIConfig[vo.PersonVO, vo.PersonVersionVO
 	},
 	versionState:  func(v *vo.PersonVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.PersonVersionVO) int { return v.Version },
+	versionRef: func(v *vo.PersonVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.PersonVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.PersonVO]{
 		"name": {
 			get: func(v *vo.PersonVO) string { return v.Name },
@@ -90,6 +96,7 @@ func setupPersonHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	g.POST("/persons", writeRoles, createEntityVersion(personVersionConfig, store))
 	g.PATCH("/persons/:id", writeRoles, patchEntityVersion(personVersionConfig, store))
 	g.POST("/persons/:id/versions/:version/retract", writeRoles, retractEntityVersion(personVersionConfig))
+	g.POST("/persons/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(personVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/persons/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(personVersionConfig, store))

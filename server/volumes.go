@@ -41,8 +41,12 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	// g.GET("/volumes/:id/volumes", cache.CachePage(store, ttl, getVolumeVolumes))
 
 	writeRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor, authz.RoleSubmitter)
+	// Public: clients need it to choose which form flow to show.
+	g.GET("/submission-settings", getSubmissionSettings)
+	setupDraftHandlers(g, writeRoles)
+	g.GET("/my-submissions/decided", writeRoles, listMyDecidedSubmissions)
 	g.POST("/volumes", writeRoles, func(c *gin.Context) {
-		createVolume(c, store)
+		createVolume(c, assetsClient, store)
 	})
 	g.PATCH("/volumes/:id", writeRoles, func(c *gin.Context) {
 		patchVolume(c, store)
@@ -53,11 +57,19 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 
+	g.GET("/review-queue/unfinished", reviewRoles, listUnfinishedBundles)
+	g.DELETE("/volumes/:id/versions/:version/accept", reviewRoles, cancelBundleAccept)
 	g.POST("/volumes/:id/versions/:version/accept", reviewRoles, func(c *gin.Context) {
-		acceptVolumeVersion(c, assetsClient)
+		acceptVolumeVersion(c, assetsClient, store)
 	})
-	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, rejectVolumeVersion)
+	g.DELETE("/volumes/:id/versions/:version/reject", reviewRoles, cancelBundleAccept)
+	g.POST("/volumes/:id/versions/:version/reject", reviewRoles, func(c *gin.Context) {
+		rejectVolumeVersion(c, store)
+	})
 	g.POST("/volumes/:id/versions/:version/retract", writeRoles, retractVolumeVersion)
+	g.POST("/volumes/:id/versions/:version/resubmit", writeRoles, func(c *gin.Context) {
+		resubmitVolumeVersion(c, assetsClient, editSessions)
+	})
 	g.POST("/volumes/:id/versions/:version/pull-back", writeRoles, func(c *gin.Context) {
 		pullBackVolumeVersion(c, editSessions)
 	})

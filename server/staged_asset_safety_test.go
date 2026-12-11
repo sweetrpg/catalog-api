@@ -52,6 +52,9 @@ func submitStaged(t *testing.T, volumeID, cover string, samples []string) (testD
 	if cover != "" {
 		seedStagedAsset(t, deps, "cover-staged", cover, []byte("cover-bytes"))
 	}
+	for _, sample := range samples {
+		seedStagedAsset(t, deps, "sample-staged", sample, []byte("sample-bytes"))
+	}
 	seedEditSession(t, deps, testSubject, "volume", editsession.Session{
 		RecordID:           volumeID,
 		Fields:             map[string]any{"title": "Proposed Title"},
@@ -68,7 +71,7 @@ func submitStaged(t *testing.T, volumeID, cover string, samples []string) (testD
 func TestFinalizeRefusesUnexpectedStagedIDs(t *testing.T) {
 	cases := map[string]editsession.Session{
 		"other owner cover":    {StagedCoverAssetId: "auth0-other-owner"},
-		"numbered cover":       {StagedCoverAssetId: testOwner + "-1"},
+		"other numbered cover": {StagedCoverAssetId: "auth0-other-owner-1"},
 		"malformed cover":      {StagedCoverAssetId: testOwner + "/x"},
 		"other owner sample":   {SampleAssetIds: []string{testOwner + "-0", "auth0-other-owner-0"}},
 		"sample without index": {SampleAssetIds: []string{testOwner}},
@@ -100,8 +103,11 @@ func TestFinalizeRefusesUnexpectedStagedIDs(t *testing.T) {
 
 func TestAcceptKeepsStagedFilesWhenACopyFails(t *testing.T) {
 	seed := seedVolume(t, "Original Title")
-	// The second sample was never uploaded, so its copy fails after the cover's succeeded.
 	deps, version := submitStaged(t, seed.ID, testOwner, []string{testOwner + "-0"})
+	// The sample disappears after submission, so its copy fails after the cover's succeeded.
+	if err := assets.NewClient(deps.AssetsURL).Delete(t.Context(), "", "sample-staged", testOwner+"-0"); err != nil {
+		t.Fatalf("delete staged sample: %v", err)
+	}
 	editor := newTestDepsWithAssets(t, []string{authz.RoleEditor}, deps.AssetsURL)
 
 	rec := doPost(t, editor.Router, version+"/accept", nil)
@@ -244,4 +250,19 @@ func TestFinalizeAcceptsLargeSampleIndex(t *testing.T) {
 	seed := seedVolume(t, "Original Title")
 
 	submitStaged(t, seed.ID, "", []string{testOwner + "-1795756800000"})
+}
+
+func TestAcceptOfOtherFieldsLeavesTheLiveCoverAlone(t *testing.T) {
+	seed := seedVolume(t, "Original Title")
+	deps, version := submitStaged(t, seed.ID, testOwner, nil)
+	editor := newTestDepsWithAssets(t, []string{authz.RoleEditor}, deps.AssetsURL)
+
+	rec := doPost(t, editor.Router, version+"/accept", map[string]any{"fields": []string{"title"}})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if assetExists(t, deps.AssetsURL, "cover", seed.ID) {
+		t.Error("live cover written although it was not selected")
+	}
 }

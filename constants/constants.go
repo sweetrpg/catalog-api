@@ -38,6 +38,13 @@ const (
 	// DELETED_SYSTEM_RECONCILE_INTERVAL is how often references to deleted game systems are
 	// reconciled, as a Go duration (default 15m).
 	DELETED_SYSTEM_RECONCILE_INTERVAL = "DELETED_SYSTEM_RECONCILE_INTERVAL"
+
+	// SUBMISSION_GATING is "on" or "off": whether a submitter's creates wait for review. Required;
+	// any other value refuses submitter creates. Not a feature flag, because flags fail open.
+	SUBMISSION_GATING = "SUBMISSION_GATING"
+
+	// DRAFT_TTL_DAYS is how many idle days a draft reservation lasts (default 30).
+	DRAFT_TTL_DAYS = "DRAFT_TTL_DAYS"
 )
 
 // Value constants

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/gin-contrib/cache/persistence"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -14,6 +15,7 @@ import (
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
 )
 
@@ -22,16 +24,32 @@ type acceptVersionRequest struct {
 	// Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
 	// key omitted entirely) means accept every changed field.
 	Fields *[]string `json:"fields"`
+	// Vetoes are link changes to refuse: removals to keep, or additions to leave off.
+	Vetoes removalVetoes `json:"vetoes"`
+	// Decisions say what to do with each unpublished record the submission links to. They can't
+	// be combined with fields or vetoes.
+	Decisions []entryDecision `json:"decisions,omitempty"`
 }
 
 type rejectVersionRequest struct {
 	Note string `json:"note"`
+	// Mode is "return" (the submitter revises it) or "remove". Required while gating is on.
+	Mode string `json:"mode"`
+	// Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or
+	// reject_remove. Required while gating is on.
+	Decisions []entryDecision `json:"decisions"`
 }
 
 type reviewVersionResponse struct {
 	Version   int      `json:"version"`
 	State     string   `json:"state"`
 	Conflicts []string `json:"conflicts,omitempty"`
+	// Kept lists the vetoed removals still on the published volume.
+	Kept *removalVetoes `json:"kept,omitempty"`
+	// MissingCredits are a new volume's credits that may not have saved; the volume is published.
+	MissingCredits []creditRequest `json:"missingCredits,omitempty"`
+	// CreditsIncomplete is set when saving credits failed, including a removal.
+	CreditsIncomplete bool `json:"creditsIncomplete,omitempty"`
 }
 
 // versionParam parses the :version path parameter, writing a 400 response and returning ok=false
@@ -122,9 +140,10 @@ func getVolumeVersion(c *gin.Context) {
 //	@Success		200		{object}	reviewVersionResponse
 //	@Failure		400		{object}	apiv.ErrorVO
 //	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		409		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/accept [post]
-func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
+func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
 	if !ok {
@@ -144,6 +163,13 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		selectedFields = *req.Fields
 	}
 
+	// Held from the first check to the last write: copying overwrites the live images.
+	claim, ok := claimVolume(c, id)
+	if !ok {
+		return
+	}
+	defer claim.release(c)
+
 	submitted, err := data.GetVolumeVersion(c.Request.Context(), id, version, internalReader)
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: version lookup failed", "id", id, "version", version, "error", err)
@@ -157,6 +183,10 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 
+	if handleBundle(c, assetsClient, store, claim, submitted, req) {
+		return
+	}
+
 	// Checked before any file is copied: copying overwrites the live images.
 	if string(submitted.State) != string(catalogmodels.VersionStateSubmitted) {
 		logging.Logger.Warn("acceptVolumeVersion: not pending", "id", id, "version", version, "state", submitted.State)
@@ -164,43 +194,99 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 		return
 	}
 
-	// Staged edit-session assets ride along with the submission as a whole rather than being a
-	// selectable field - see design.md's "Staged edit-session assets ride on the submitted
-	// version as separate staged fields". Moving them here keeps AcceptVolumeVersion Mongo-only.
-	var stagedCoverID string
-	if submitted.StagedCoverAssetId != nil {
-		stagedCoverID = *submitted.StagedCoverAssetId
-	}
-	staged := newPromotion(id, stagedCoverID, submitted.StagedSampleAssetIds)
-	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+	if err := req.Vetoes.check(submitted); err != nil {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_veto", Message: err.Error()})
 		return
 	}
 
-	accepted, conflicts, err := data.AcceptVolumeVersion(c.Request.Context(), id, version, selectedFields, authz.Viewer(c), nil, staged.coverID, staged.sampleIDs)
+	// Also before any copy: a published volume never references an unpublished record.
+	if !checkAcceptLinks(c, submitted, req.Fields, req.Vetoes) {
+		return
+	}
+
+	staged, ok := copyStaged(c, assetsClient, submitted, selectedFields)
+	if !ok {
+		return
+	}
+	if !claim.renew(c) {
+		return
+	}
+
+	creditsChanged, err := editChangesCredits(c.Request.Context(), submitted)
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
+	accepted, conflicts, err := acceptWithVetoes(c.Request.Context(), id, version, submitted.BaseVersion != nil, selectedFields, authz.Viewer(c), staged, req.Vetoes)
 	if err != nil {
 		logging.Logger.Error("acceptVolumeVersion: accept failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "accept_failed", Message: err.Error()})
+		// Copies are left in place even on ErrConcurrentAccept: live ids are shared, and the
+		// winner may not have moved the pointer yet, so any delete could lose its image.
+		writeDataError(c, err, http.StatusBadRequest, "accept_failed")
 		return
 	}
 	staged.deleteStaged(c.Request.Context(), assetsClient, authz.Token(c))
+	// Held credits become contributions only now.
+	missing, creditsErr := acceptedCredits(c, store, submitted, accepted, creditsChanged, selectedFields)
 
-	if volumeEventPublisher != nil {
-		result, err := data.GetVolume(c.Request.Context(), id)
-		if err == nil && result != nil {
-			volumeEventPublisher.PublishEntityUpdated(c.Request.Context(), "volume", id, accepted.Version, map[string]interface{}{
-				"title": result.Title,
-			})
-		}
-	}
+	publishAcceptedVolume(c, id, accepted.Version, submitted.BaseVersion)
 
 	logging.Logger.Info("acceptVolumeVersion: exit", "id", id, "version", version, "outcome", "ok", "conflicts", len(conflicts))
 	c.JSON(http.StatusOK, reviewVersionResponse{
-		Version:   accepted.Version,
-		State:     string(accepted.State),
-		Conflicts: conflicts,
+		Version:           accepted.Version,
+		State:             string(accepted.State),
+		Conflicts:         conflicts,
+		Kept:              req.Vetoes.kept(accepted),
+		MissingCredits:    missing,
+		CreditsIncomplete: creditsErr != nil,
 	})
+}
+
+// copyStaged copies the staged files an accept will apply to their live ids. Staged edit-session
+// assets ride with the submission as a whole, and an unselected or conflicted image must not
+// overwrite the live file. It writes the response when ok is false.
+func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, bool) {
+	id := submitted.RecordID
+	var coverID string
+	if submitted.StagedCoverAssetId != nil {
+		coverID = *submitted.StagedCoverAssetId
+	}
+	applyCover, applySamples, err := data.StagedImagesToApply(c.Request.Context(), id, submitted.Version, fields)
+	if err != nil {
+		logging.Logger.Error("copyStaged: staged image check failed", "id", id, "version", submitted.Version, "error", err)
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		return promotion{}, false
+	}
+	sampleIDs := submitted.StagedSampleAssetIds
+	if !applyCover {
+		coverID = ""
+	}
+	if !applySamples {
+		sampleIDs = nil
+	}
+	staged := newPromotion(id, coverID, sampleIDs)
+	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+		return promotion{}, false
+	}
+	return staged, true
+}
+
+func publishAcceptedVolume(c *gin.Context, id string, version int, base *int) {
+	if volumeEventPublisher == nil {
+		return
+	}
+	result, err := data.GetVolume(c.Request.Context(), id)
+	if err != nil || result == nil {
+		return
+	}
+	publish := volumeEventPublisher.PublishEntityUpdated
+	if publishAction(base) == "created" {
+		publish = volumeEventPublisher.PublishEntityCreated
+	}
+	publish(c.Request.Context(), "volume", id, version, map[string]interface{}{"title": result.Title})
 }
 
 // Reject a submitted version in full.
@@ -218,7 +304,7 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client) {
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/reject [post]
-func rejectVolumeVersion(c *gin.Context) {
+func rejectVolumeVersion(c *gin.Context, store persistence.CacheStore) {
 	id := c.Param("id")
 	version, ok := versionParam(c)
 	if !ok {
@@ -232,23 +318,39 @@ func rejectVolumeVersion(c *gin.Context) {
 		return
 	}
 
+	claim, ok := claimVolume(c, id)
+	if !ok {
+		return
+	}
+	defer claim.release(c)
+	if handleRejectBundle(c, store, data.VersionRef{RecordID: id, Version: version}, req) {
+		return
+	}
+
 	var note *string
 	if req.Note != "" {
 		note = &req.Note
 	}
 
-	if err := data.RejectVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c), note); err != nil {
+	mode, ok := rejectMode(c, req.Mode)
+	if !ok {
+		return
+	}
+	state, err := applyRejection(c.Request.Context(), mode, recordTypeVolume, id, version, authz.Viewer(c), note, func() error {
+		return data.RejectVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c), note)
+	})
+	if err != nil {
 		logging.Logger.Error("rejectVolumeVersion: reject failed", "id", id, "version", version, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "reject_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusBadRequest, "reject_failed")
 		return
 	}
 
 	logging.Logger.Info("rejectVolumeVersion: exit", "id", id, "version", version, "outcome", "ok")
-	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: "rejected"})
+	c.JSON(http.StatusOK, reviewVersionResponse{Version: version, State: string(state)})
 }
 
-// Retract a pending submitted version.
+// Retract a pending or returned submitted version.
 //
 //	@Summary		Retract a submitted volume version
 //	@Description	submitter only, and only their own submissions.
@@ -262,28 +364,7 @@ func rejectVolumeVersion(c *gin.Context) {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/retract [post]
 func retractVolumeVersion(c *gin.Context) {
-	id := c.Param("id")
-	version, ok := versionParam(c)
-	if !ok {
-		return
-	}
-	logging.Logger.Debug("retractVolumeVersion: enter", "id", id, "version", version)
-
-	retracted, err := data.RetractVolumeVersion(c.Request.Context(), id, version, authz.Viewer(c))
-	if errors.Is(err, data.ErrVersionNotFound) {
-		logging.Logger.Debug("retractVolumeVersion: exit", "id", id, "version", version, "outcome", "not_found")
-		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
-		return
-	}
-	if err != nil {
-		logging.Logger.Error("retractVolumeVersion: retract failed", "id", id, "version", version, "error", err)
-		sentry.CaptureException(err)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "retract_failed", Message: err.Error()})
-		return
-	}
-	logging.Logger.Info("retractVolumeVersion: exit", "id", id, "version", version, "outcome", "ok")
-
-	c.JSON(http.StatusOK, reviewVersionResponse{Version: retracted.Version, State: string(retracted.State)})
+	withdrawSubmission(c, recordTypeVolume)
 }
 
 // pullBackVersionResponse is the response for a successful pull-back.
@@ -388,7 +469,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		}
 		logging.Logger.Error("pullBackVolumeVersion: retract failed after session creation, session rolled back", "id", id, "version", version, "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "pull_back_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "pull_back_failed")
 		return
 	}
 

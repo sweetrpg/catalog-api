@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gin-contrib/cache/persistence"
@@ -11,10 +13,12 @@ import (
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/assets"
+	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-api/submissioncap"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 	"github.com/sweetrpg/common.go/logging"
 	modelcore "github.com/sweetrpg/model-core.go/vo"
 )
@@ -35,6 +39,7 @@ const recordTypeVolume = "volume"
 //	@Success		202	{object}	submittedVersionResponse
 //	@Failure		400	{object}	apiv.ErrorVO
 //	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/finalize-session [post]
 func finalizeVolumeSession(
@@ -68,6 +73,18 @@ func finalizeVolumeSession(
 	}
 	logging.Logger.Info("finalizeVolumeSession: session found", "userId", userID, "recordId", session.RecordID)
 
+	roles := authz.Roles(c)
+	isEditor := authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor)
+	// An editor writes the live volume and its images, so the read below happens under the claim.
+	var claim volumeClaim
+	if isEditor {
+		var ok bool
+		if claim, ok = claimVolume(c, volumeID); !ok {
+			return
+		}
+		defer claim.release(c)
+	}
+
 	existing, err := data.GetVolume(c.Request.Context(), volumeID)
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: volume lookup failed", "volumeId", volumeID, "error", err)
@@ -99,12 +116,18 @@ func finalizeVolumeSession(
 		return
 	}
 
-	roles := authz.Roles(c)
-	if authz.HasRole(roles, authz.RoleAdmin) || authz.HasRole(roles, authz.RoleEditor) {
+	if isEditor {
 		logging.Logger.Info("finalizeVolumeSession: editor path", "userId", userID, "volumeId", volumeID)
+		// Before any copy: a refused edit must not have overwritten the live images.
+		if !checkPatchReferences(c, existing, req, "") {
+			return
+		}
 		staged := newPromotion(volumeID, session.StagedCoverAssetId, session.SampleAssetIds)
 		if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: err.Error()})
+			return
+		}
+		if !claim.renew(c) {
 			return
 		}
 		if staged.coverID != nil {
@@ -128,27 +151,22 @@ func finalizeVolumeSession(
 	}
 
 	logging.Logger.Info("finalizeVolumeSession: submitter path", "userId", userID, "volumeId", volumeID)
-	// Submitter: check the unapproved-submission cap before creating anything - a rejected
-	// finalize must not touch the session (existing.RecordID stays theirs to retry) or count
-	// against the cap itself.
-	capValue, err := submissioncap.CapFor(c.Request.Context(), userID)
-	if err != nil {
-		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+	if done, submitted := finishedDraft(c, session.ReservationID, volumeID); done {
+		if submitted {
+			deleteSubmittedSession(c, editSessions, sessionKey)
+		}
 		return
 	}
-	pendingCount, err := data.CountSubmittedVolumeVersionsBySubmitter(c.Request.Context(), userID)
-	if err != nil {
-		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+
+	if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
 		return
 	}
-	if int(pendingCount) >= capValue {
-		logging.Logger.Warn("finalizeVolumeSession: submission cap reached", "userId", userID, "pending", pendingCount, "cap", capValue)
-		c.JSON(http.StatusBadRequest, apiv.ErrorVO{
-			Error:   "submission_cap_reached",
-			Message: fmt.Sprintf("You have %d pending submissions, at your cap of %d - retract one before finalizing another", pendingCount, capValue),
-		})
+
+	// With gating on, submitVolume checks the cap around the write. Off keeps the earlier check.
+	if os.Getenv(constants.SUBMISSION_GATING) != gatingOn && !underPendingCap(c, userID) {
+		return
+	}
+	if !checkPatchReferences(c, existing, req, userID) {
 		return
 	}
 
@@ -174,6 +192,7 @@ func finalizeVolumeSession(
 		}
 		updated.Tags = tags
 	}
+	applyLinks(&updated, req)
 	updated.UpdatedBy = userID
 
 	var stagedCoverAssetId *string
@@ -181,11 +200,20 @@ func finalizeVolumeSession(
 		stagedCoverAssetId = &session.StagedCoverAssetId
 	}
 
-	version, err := data.CreateSubmittedVolumeVersionWithStagedAssets(c.Request.Context(), volumeID, &updated, userID, stagedCoverAssetId, session.SampleAssetIds)
+	var version *vo.VolumeVersionVO
+	err = submitVolume(c, session.ReservationID, volumeID, func(ctx context.Context) (string, int, error) {
+		var err error
+		version, err = data.CreateSubmittedVolumeEdit(ctx, volumeID, &updated, userID, stagedCoverAssetId,
+			session.SampleAssetIds, submittedCredits(req))
+		if err != nil || version == nil {
+			return "", 0, err
+		}
+		return volumeID, version.Version, nil
+	})
 	if err != nil {
 		logging.Logger.Error("finalizeVolumeSession: submitted version creation failed", "volumeId", volumeID, "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "propose_failed", Message: err.Error()})
+		writeDataError(c, err, http.StatusInternalServerError, "propose_failed")
 		return
 	}
 	if version == nil {
@@ -194,10 +222,7 @@ func finalizeVolumeSession(
 		return
 	}
 
-	if err := editSessions.Delete(c.Request.Context(), sessionKey, recordTypeVolume); err != nil {
-		logging.Logger.Error("finalizeVolumeSession: session delete failed after submit", "userId", userID, "error", err)
-		sentry.CaptureException(err)
-	}
+	deleteSubmittedSession(c, editSessions, sessionKey)
 
 	logging.Logger.Info("finalizeVolumeSession: exit", "volumeId", volumeID, "userId", userID, "outcome", "submitted", "version", version.Version)
 	c.JSON(http.StatusAccepted, submittedVersionResponse{
@@ -205,6 +230,14 @@ func finalizeVolumeSession(
 		State:   string(version.State),
 		Message: "Change submitted for review",
 	})
+}
+
+// deleteSubmittedSession removes a session whose changes are submitted; a failure is only logged.
+func deleteSubmittedSession(c *gin.Context, editSessions *editsession.Store, sessionKey string) {
+	if err := editSessions.Delete(c.Request.Context(), sessionKey, recordTypeVolume); err != nil {
+		logging.Logger.Error("finalizeVolumeSession: session delete failed after submit", "error", err)
+		sentry.CaptureException(err)
+	}
 }
 
 // fieldsToPatchRequest decodes a session's Fields map into the same shape patchVolumeRequest
@@ -219,4 +252,30 @@ func fieldsToPatchRequest(fields map[string]any) (patchVolumeRequest, error) {
 		return patchVolumeRequest{}, fmt.Errorf("unmarshal session fields: %w", err)
 	}
 	return req, nil
+}
+
+// underPendingCap is the cap check used while gating is off: pending volume submissions against
+// the volume cap. It writes the response when it returns false.
+func underPendingCap(c *gin.Context, userID string) bool {
+	capValue, err := submissioncap.CapFor(c.Request.Context(), userID, submissioncap.Volume)
+	if err != nil {
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		return false
+	}
+	pendingCount, err := data.CountSubmittedVolumeVersionsBySubmitter(c.Request.Context(), userID)
+	if err != nil {
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+		return false
+	}
+	if int(pendingCount) >= capValue {
+		logging.Logger.Warn("finalizeVolumeSession: submission cap reached", "userId", userID, "pending", pendingCount, "cap", capValue)
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{
+			Error:   "submission_cap_reached",
+			Message: fmt.Sprintf("You have %d pending submissions, at your cap of %d - retract one before finalizing another", pendingCount, capValue),
+		})
+		return false
+	}
+	return true
 }

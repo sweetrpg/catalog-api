@@ -33,6 +33,11 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 		entity.CreatedBy = createdBy
 		return data.AddPublisher(c.Request.Context(), entity)
 	},
+	setUpdatedBy: func(v *vo.PublisherVO, userID string) { v.UpdatedBy = userID },
+	createPending: func(c *gin.Context, entity *vo.PublisherVO, submittedBy string) (*string, error) {
+		entity.CreatedBy = submittedBy
+		return data.AddPendingPublisher(c.Request.Context(), entity, submittedBy)
+	},
 	createVersion: func(c *gin.Context, id string, entity *vo.PublisherVO, state catalogmodels.VersionState) (*vo.PublisherVersionVO, error) {
 		return data.UpdatePublisher(c.Request.Context(), id, entity, state)
 	},
@@ -48,9 +53,6 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 	rejectVersion: func(c *gin.Context, id string, version int, reviewedBy string, reviewNote *string) error {
 		return data.RejectPublisherVersion(c.Request.Context(), id, version, reviewedBy, reviewNote)
 	},
-	retractVersion: func(c *gin.Context, id string, version int, submitterID string) (*vo.PublisherVersionVO, error) {
-		return data.RetractPublisherVersion(c.Request.Context(), id, version, submitterID)
-	},
 	setCurrentVersion: func(c *gin.Context, id string, version int) (*vo.PublisherVersionVO, error) {
 		return data.SetCurrentPublisherVersion(c.Request.Context(), id, version, authz.Viewer(c))
 	},
@@ -62,6 +64,10 @@ var publisherVersionConfig = entityVersionAPIConfig[vo.PublisherVO, vo.Publisher
 	},
 	versionState:  func(v *vo.PublisherVersionVO) string { return string(v.State) },
 	versionNumber: func(v *vo.PublisherVersionVO) int { return v.Version },
+	versionRef: func(v *vo.PublisherVersionVO) versionRef {
+		return versionRef{v.Version, v.ID, v.SubmissionID, string(v.State)}
+	},
+	baseVersion: func(v *vo.PublisherVersionVO) *int { return v.BaseVersion },
 	fields: map[string]entityFieldAccessor[vo.PublisherVO]{
 		"name": {
 			get: func(v *vo.PublisherVO) string { return v.Name },
@@ -100,6 +106,7 @@ func setupPublisherHandlers(g *gin.Engine, store persistence.CacheStore, ttls ca
 	g.POST("/publishers", writeRoles, createEntityVersion(publisherVersionConfig, store))
 	g.PATCH("/publishers/:id", writeRoles, patchEntityVersion(publisherVersionConfig, store))
 	g.POST("/publishers/:id/versions/:version/retract", writeRoles, retractEntityVersion(publisherVersionConfig))
+	g.POST("/publishers/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(publisherVersionConfig))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/publishers/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(publisherVersionConfig, store))

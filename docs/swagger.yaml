@@ -1,6 +1,24 @@
 definitions:
+  models.AcceptDecision:
+    properties:
+      comment:
+        type: string
+      decision:
+        type: string
+      entry_id:
+        type: string
+      entry_type:
+        type: string
+    type: object
   server.acceptVersionRequest:
     properties:
+      decisions:
+        description: |-
+          Decisions say what to do with each unpublished record the submission links to. They can't
+          be combined with fields or vetoes.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
       fields:
         description: |-
           Fields lists which changed field names to accept; the rest are left unaccepted. Nil (the
@@ -8,11 +26,25 @@ definitions:
         items:
           type: string
         type: array
+      vetoes:
+        allOf:
+        - $ref: '#/definitions/server.removalVetoes'
+        description: 'Vetoes are link changes to refuse: removals to keep, or additions
+          to leave off.'
     type: object
   server.addVocabularyRequest:
     properties:
       value:
         type: string
+    type: object
+  server.cancelAcceptResponse:
+    properties:
+      published:
+        description: Published are the entries the accept had already published; they
+          stay published.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
     type: object
   server.catalogStatsResponse:
     properties:
@@ -33,10 +65,18 @@ definitions:
     properties:
       coverAssetId:
         type: string
+      credits:
+        items:
+          $ref: '#/definitions/server.creditRequest'
+        type: array
       description:
         type: string
       format:
         type: string
+      licenseIds:
+        items:
+          type: string
+        type: array
       notes:
         type: string
       properties:
@@ -47,6 +87,10 @@ definitions:
         items:
           type: string
         type: array
+      reservationId:
+        description: ReservationID is the submitter's "new" draft reservation, whose
+          slot the volume takes.
+        type: string
       sampleAssetIds:
         items:
           type: string
@@ -66,11 +110,61 @@ definitions:
       title:
         type: string
     type: object
+  server.creditEntry:
+    properties:
+      personId:
+        type: string
+      role:
+        type: string
+    type: object
   server.creditRequest:
     properties:
       contributionType:
         type: string
       personId:
+        type: string
+    type: object
+  server.decidedSubmissionsResponse:
+    properties:
+      items:
+        description: Items are version objects of the requested type.
+      total:
+        type: integer
+    type: object
+  server.draftResponse:
+    properties:
+      expiresAt:
+        type: string
+      id:
+        type: string
+      recordId:
+        type: string
+      required:
+        description: Required is false when the caller needs no reservation to keep
+          a draft.
+        type: boolean
+    type: object
+  server.entryDecision:
+    properties:
+      comment:
+        type: string
+      decision:
+        description: Decision is publish, leave_out, reject_return, or reject_remove.
+        type: string
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  server.listedDraft:
+    properties:
+      expired:
+        type: boolean
+      expiresAt:
+        type: string
+      id:
+        type: string
+      recordId:
         type: string
     type: object
   server.patchVolumeRequest:
@@ -85,6 +179,10 @@ definitions:
         type: string
       format:
         type: string
+      licenseIds:
+        items:
+          type: string
+        type: array
       notes:
         type: string
       properties:
@@ -122,6 +220,15 @@ definitions:
       title:
         type: string
     type: object
+  server.pendingCreateResponse:
+    properties:
+      id:
+        type: string
+      state:
+        type: string
+      version:
+        type: integer
+    type: object
   server.pendingStagedAssetsResponse:
     properties:
       coverAssetHashes:
@@ -151,14 +258,87 @@ definitions:
     type: object
   server.rejectVersionRequest:
     properties:
+      decisions:
+        description: |-
+          Decisions covers a new volume's unpublished entries: keep, publish, reject_return, or
+          reject_remove. Required while gating is on.
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
+      mode:
+        description: Mode is "return" (the submitter revises it) or "remove". Required
+          while gating is on.
+        type: string
       note:
         type: string
+    type: object
+  server.removalVetoes:
+    properties:
+      addedLicenseIds:
+        items:
+          type: string
+        type: array
+      addedPersonIds:
+        items:
+          type: string
+        type: array
+      addedPublisherIds:
+        items:
+          type: string
+        type: array
+      addedStudioIds:
+        items:
+          type: string
+        type: array
+      removedCredits:
+        items:
+          $ref: '#/definitions/server.creditEntry'
+        type: array
+      removedLicenseIds:
+        items:
+          type: string
+        type: array
+      removedPublisherIds:
+        items:
+          type: string
+        type: array
+      removedStudioIds:
+        items:
+          type: string
+        type: array
+    type: object
+  server.reserveDraftRequest:
+    properties:
+      recordId:
+        description: RecordID is the volume being edited, or "new".
+        type: string
+      revisesVersion:
+        description: |-
+          RevisesVersion is the caller's returned or pending version the draft revises; the draft
+          then shares that submission's slot.
+        type: integer
+    required:
+    - recordId
     type: object
   server.reviewVersionResponse:
     properties:
       conflicts:
         items:
           type: string
+        type: array
+      creditsIncomplete:
+        description: CreditsIncomplete is set when saving credits failed, including
+          a removal.
+        type: boolean
+      kept:
+        allOf:
+        - $ref: '#/definitions/server.removalVetoes'
+        description: Kept lists the vetoed removals still on the published volume.
+      missingCredits:
+        description: MissingCredits are a new volume's credits that may not have saved;
+          the volume is published.
+        items:
+          $ref: '#/definitions/server.creditRequest'
         type: array
       state:
         type: string
@@ -169,12 +349,46 @@ definitions:
     properties:
       cap:
         type: integer
+      type:
+        description: Type is the entity type the cap applies to; empty means volume.
+        type: string
     type: object
   server.submissionCapResponse:
     properties:
       cap:
         type: integer
+      type:
+        type: string
       userId:
+        type: string
+    type: object
+  server.submissionCapUsage:
+    properties:
+      inUse:
+        type: integer
+      limit:
+        type: integer
+      source:
+        description: '"override" or "default"'
+        type: string
+      type:
+        type: string
+    type: object
+  server.submissionCapsResponse:
+    properties:
+      caps:
+        items:
+          $ref: '#/definitions/server.submissionCapUsage'
+        type: array
+      userId:
+        type: string
+    type: object
+  server.submissionSettingsResponse:
+    properties:
+      gating:
+        description: |-
+          Gating is "on", "off", or "unavailable" when the setting is missing or invalid, in which
+          case submitter creates are refused.
         type: string
     type: object
   server.submittedVersionResponse:
@@ -202,6 +416,43 @@ definitions:
       most_recent:
         $ref: '#/definitions/server.typeStatsMostRecentVO'
     type: object
+  server.unfinishedBundleVO:
+    properties:
+      action:
+        description: Action is "accept" or "reject"; resume by POSTing that action
+          on the version.
+        type: string
+      can_cancel:
+        description: CanCancel is true when DELETE on the action drops the plan.
+        type: boolean
+      decisions:
+        items:
+          $ref: '#/definitions/models.AcceptDecision'
+        type: array
+      mode:
+        description: Mode ("return" or "remove") and Note are the rejection's; empty
+          for an accept.
+        type: string
+      note:
+        type: string
+      record_id:
+        type: string
+      started_by:
+        type: string
+      state:
+        type: string
+      version:
+        type: integer
+    type: object
+  server.unfinishedBundlesResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.unfinishedBundleVO'
+        type: array
+      total:
+        type: integer
+    type: object
   server.vocabularyResponse:
     properties:
       type:
@@ -210,6 +461,13 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  vo.CreditVO:
+    properties:
+      personId:
+        type: string
+      role:
+        type: string
     type: object
   vo.ErrorVO:
     properties:
@@ -421,6 +679,7 @@ definitions:
     - rejected
     - partially_accepted
     - withdrawn
+    - returned
     type: string
     x-enum-varnames:
     - VersionStateSubmitted
@@ -429,6 +688,7 @@ definitions:
     - VersionStateRejected
     - VersionStatePartiallyAccepted
     - VersionStateWithdrawn
+    - VersionStateReturned
   vo.VolumeVersionVO:
     properties:
       baseVersion:
@@ -447,6 +707,13 @@ definitions:
         type: array
       notes:
         type: string
+      pendingCredits:
+        description: |-
+          PendingCredits are the credits the version proposes. BaseCredits and the accept record are
+          for catalog-api's review and are not serialized.
+        items:
+          $ref: '#/definitions/vo.CreditVO'
+        type: array
       properties:
         items:
           $ref: '#/definitions/vo.PropertyVO'
@@ -484,6 +751,8 @@ definitions:
         items:
           $ref: '#/definitions/vo.StudioVO'
         type: array
+      submissionId:
+        type: string
       submittedAt:
         type: string
       submittedBy:
@@ -648,6 +917,42 @@ paths:
       summary: Search licenses
       tags:
       - licenses
+  /my-submissions/decided:
+    get:
+      description: The caller's returned, rejected, withdrawn, and accepted submissions
+        of one type, with review notes, newest first.
+      parameters:
+      - description: volume, publisher, studio, person, or license
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.decidedSubmissionsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List own returned and decided submissions
+      tags:
+      - users
   /persons:
     get:
       description: Lists the persons in the database.
@@ -824,6 +1129,38 @@ paths:
       summary: Search publishers
       tags:
       - publishers
+  /review-queue/unfinished:
+    get:
+      description: Volume submissions whose accept or rejection holds claims, oldest
+        first. Reviewers resume one by repeating its action, or cancel it when can_cancel
+        is true.
+      parameters:
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.unfinishedBundlesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List accepts and rejections that stopped partway
+      tags:
+      - volumes
   /reviews:
     get:
       description: Lists the reviews in the database.
@@ -1013,6 +1350,19 @@ paths:
       summary: Search studios
       tags:
       - studios
+  /submission-settings:
+    get:
+      description: 'Whether submitter creates wait for review: "on", "off", or "unavailable".'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.submissionSettingsResponse'
+      summary: Get submission settings
+      tags:
+      - users
   /systems:
     get:
       description: Lists the systems in the database.
@@ -1078,6 +1428,29 @@ paths:
       tags:
       - systems
   /users/{userId}/submission-cap:
+    get:
+      description: admin only. Each type's limit, where it comes from, and slots in
+        use.
+      parameters:
+      - description: User ID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.submissionCapsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a user's submission caps
+      tags:
+      - users
     put:
       consumes:
       - application/json
@@ -1102,6 +1475,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/server.submissionCapResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
         "500":
           description: Internal Server Error
           schema:
@@ -1112,7 +1489,7 @@ paths:
   /vocabularies/{type}:
     get:
       description: Lists every value in the given shared vocabulary (contribution-type,
-        property-name, or format). Format is editor/admin only.
+        property-name, or format). Submitters may read every type but add none.
       parameters:
       - description: Vocabulary type
         in: path
@@ -1126,10 +1503,6 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/server.vocabularyResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/vo.ErrorVO'
         "404":
           description: Not Found
           schema:
@@ -1172,6 +1545,115 @@ paths:
       summary: Add a value to a vocabulary
       tags:
       - vocabularies
+  /volume-drafts:
+    get:
+      description: The caller's live draft and those that expired in the last 30 days,
+        latest expiry first. Reading doesn't renew. Delete an expired one to dismiss
+        it.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/server.listedDraft'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List own volume drafts
+      tags:
+      - volume-drafts
+    post:
+      consumes:
+      - application/json
+      description: Required before a submitter's draft is saved. Reserving again for
+        the same record renews it. editor/admin, and gating off, return required=false.
+      parameters:
+      - description: Record to draft
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.reserveDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.draftResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reserve a volume draft slot
+      tags:
+      - volume-drafts
+  /volume-drafts/{draftId}:
+    delete:
+      description: Call after discarding a draft. Releasing one already gone succeeds.
+      parameters:
+      - description: Reservation ID
+        in: path
+        name: draftId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Release a volume draft slot
+      tags:
+      - volume-drafts
+  /volume-drafts/{draftId}/renew:
+    put:
+      description: Restarts the expiry; call on each save or upload.
+      parameters:
+      - description: Reservation ID
+        in: path
+        name: draftId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.draftResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Renew a volume draft slot
+      tags:
+      - volume-drafts
   /volumes:
     get:
       description: Lists the volumes in the database.
@@ -1190,9 +1672,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a new volume. Like POST /publishers, a brand-new record
-        is live immediately for every write role - there is no prior version for a
-        submission to be reviewed against. Title is required.
+      description: 'Creates a new volume. editor/admin: live (201). submitter: pending
+        review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title
+        is required.'
       parameters:
       - description: Volume to create
         in: body
@@ -1206,12 +1688,20 @@ paths:
         "201":
           description: Created
           schema: {}
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.pendingCreateResponse'
         "400":
           description: Bad Request
           schema:
             $ref: '#/definitions/vo.ErrorVO'
         "500":
           description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Create a volume
@@ -1358,6 +1848,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
         "500":
           description: Internal Server Error
           schema:
@@ -1480,6 +1974,42 @@ paths:
       tags:
       - volumes
   /volumes/{id}/versions/{version}/accept:
+    delete:
+      description: editor/admin only. Refused once the volume is published, or once
+        live images may have been overwritten.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.cancelAcceptResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished volume accept
+      tags:
+      - volumes
     post:
       consumes:
       - application/json
@@ -1513,6 +2043,10 @@ paths:
             $ref: '#/definitions/vo.ErrorVO'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/vo.ErrorVO'
         "500":
@@ -1601,6 +2135,42 @@ paths:
       tags:
       - volumes
   /volumes/{id}/versions/{version}/reject:
+    delete:
+      description: editor/admin only. Refused once the volume is published, or once
+        live images may have been overwritten.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.cancelAcceptResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished volume accept
+      tags:
+      - volumes
     post:
       consumes:
       - application/json
@@ -1641,6 +2211,44 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Reject a submitted volume version
+      tags:
+      - volumes
+  /volumes/{id}/versions/{version}/resubmit:
+    post:
+      description: Owner only. Applies the caller's edit session for this volume,
+        if any, then ends it and releases its draft reservation. Keeps the submission's
+        slot.
+      parameters:
+      - description: Volume ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Returned version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned volume submission
       tags:
       - volumes
   /volumes/{id}/versions/{version}/retract:

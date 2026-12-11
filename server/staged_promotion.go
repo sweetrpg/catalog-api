@@ -23,18 +23,22 @@ func stagedOwner(subject string) string {
 }
 
 // validateStagedIDs accepts only the forms assets-web lets this subject write:
-// cover-staged/<owner> and sample-staged/<owner>-<n>.
+// cover-staged/<owner>, cover-staged/<owner>-<n>, and sample-staged/<owner>-<n>.
 func validateStagedIDs(subject, coverID string, sampleIDs []string) error {
 	if len(sampleIDs) > maxSampleAssetIds {
 		return fmt.Errorf("a volume may have at most %d samples", maxSampleAssetIds)
 	}
 	owner := stagedOwner(subject)
-	if coverID != "" && (owner == "" || coverID != owner) {
+	numbered := func(id string) bool {
+		index, found := strings.CutPrefix(id, owner+"-")
+		_, err := strconv.ParseUint(index, 10, 64)
+		return found && err == nil
+	}
+	if coverID != "" && (owner == "" || (coverID != owner && !numbered(coverID))) {
 		return fmt.Errorf("staged cover is not one of your uploads")
 	}
 	for _, id := range sampleIDs {
-		index, found := strings.CutPrefix(id, owner+"-")
-		if _, err := strconv.ParseUint(index, 10, 64); owner == "" || !found || err != nil {
+		if owner == "" || !numbered(id) {
 			return fmt.Errorf("staged sample is not one of your uploads")
 		}
 	}

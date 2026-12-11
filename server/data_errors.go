@@ -1,0 +1,42 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	apiv "github.com/sweetrpg/api-core.go/vo"
+	"github.com/sweetrpg/catalog-data.go/data"
+)
+
+// dataErrors maps catalog-data refusals to responses. Order matters: ErrConcurrentAccept wraps
+// ErrStaleReview, so it reports stale_review.
+var dataErrors = []struct {
+	err    error
+	status int
+	code   string
+}{
+	{data.ErrNoChangesAccepted, http.StatusBadRequest, "no_changes_accepted"},
+	{data.ErrWholeVersionOnly, http.StatusBadRequest, "whole_version_only"},
+	{data.ErrDuplicateItem, http.StatusBadRequest, "duplicate_item"},
+	{data.ErrReviewInProgress, http.StatusConflict, "review_in_progress"},
+	{data.ErrStaleReview, http.StatusConflict, "stale_review"},
+	{data.ErrSlotLimit, http.StatusBadRequest, "submission_cap_reached"},
+	{errCapLookup, http.StatusInternalServerError, "cap_lookup_failed"},
+	{errBadReference, http.StatusBadRequest, "unknown_reference"},
+	{errBadValue, http.StatusBadRequest, "unknown_vocabulary_value"},
+	{data.ErrDraftExists, http.StatusConflict, "draft_exists"},
+	{data.ErrDraftInvalid, http.StatusConflict, "draft_invalid"},
+	{errDraftBusy, http.StatusConflict, "draft_busy"},
+}
+
+// writeDataError writes err's mapped response, or status and code when it has none.
+func writeDataError(c *gin.Context, err error, status int, code string) {
+	for _, m := range dataErrors {
+		if errors.Is(err, m.err) {
+			status, code = m.status, m.code
+			break
+		}
+	}
+	c.JSON(status, apiv.ErrorVO{Error: code, Message: err.Error()})
+}
