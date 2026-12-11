@@ -470,7 +470,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	state, err := takeOutOfReview(c, id, version, reservationID)
 	if err != nil {
 		// A concurrent pull-back that won shares the session and reservation: leave both.
-		if takenBack(c, id, version) {
+		if !errors.Is(err, data.ErrVersionNotFound) && takenBack(c, id, version) {
 			writeNotSubmitted(c)
 			return
 		}
