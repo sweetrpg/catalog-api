@@ -1,0 +1,131 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	apiv "github.com/sweetrpg/api-core.go/vo"
+	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/catalog-objects.go/vo"
+)
+
+// usedByLimit caps the volumes listed for one pending record; usedByTotal has the full count.
+const usedByLimit = 20
+
+type pendingReference struct {
+	Type  string `json:"type"`
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+type pendingUse struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
+	Title   string `json:"title"`
+}
+
+type pendingItem struct {
+	Record any `json:"record"`
+	// References are a volume's unpublished links; UsedBy are the pending volumes using a record.
+	References  []pendingReference `json:"references,omitempty"`
+	UsedBy      []pendingUse       `json:"usedBy,omitempty"`
+	UsedByTotal int64              `json:"usedByTotal,omitempty"`
+}
+
+type pendingListResponse struct {
+	Items []pendingItem `json:"items"`
+	Total int64         `json:"total"`
+}
+
+type pendingLister func(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error)
+
+var pendingListers = map[string]pendingLister{
+	recordTypeVolume: listPendingVolumeItems,
+	"publisher": listPendingEntries("publisher", data.ListPendingPublishers,
+		func(v *vo.PublisherVersionVO) string { return v.RecordID }),
+	"studio": listPendingEntries("studio", data.ListPendingStudios,
+		func(v *vo.StudioVersionVO) string { return v.RecordID }),
+	"person": listPendingEntries("person", data.ListPendingPersons,
+		func(v *vo.PersonVersionVO) string { return v.RecordID }),
+	"license": listPendingEntries("license", data.ListPendingLicenses,
+		func(v *vo.LicenseVersionVO) string { return v.RecordID }),
+}
+
+func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
+	versions, total, err := data.ListPendingVolumes(ctx, reader, start, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	items := []pendingItem{}
+	for _, v := range versions {
+		links, err := blockedLinks(ctx, v, nil, removalVetoes{})
+		if err != nil {
+			return nil, 0, err
+		}
+		item := pendingItem{Record: v}
+		for _, link := range links {
+			_, state, err := entryKinds[link.Type].first(ctx, link.ID)
+			if err != nil {
+				return nil, 0, err
+			}
+			item.References = append(item.References, pendingReference{link.Type, link.ID, state})
+		}
+		items = append(items, item)
+	}
+	return items, total, nil
+}
+
+func listPendingEntries[V any](kind string,
+	list func(context.Context, data.VersionReader, int64, int) ([]*V, int64, error),
+	recordID func(*V) string) pendingLister {
+	return func(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
+		versions, total, err := list(ctx, reader, start, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		items := []pendingItem{}
+		for _, v := range versions {
+			volumes, used, err := data.ListPendingVolumesReferencing(ctx, reader, kind, recordID(v), 0, usedByLimit)
+			if err != nil {
+				return nil, 0, err
+			}
+			item := pendingItem{Record: v, UsedByTotal: used}
+			for _, volume := range volumes {
+				item.UsedBy = append(item.UsedBy, pendingUse{volume.RecordID, volume.Version, volume.Title})
+			}
+			items = append(items, item)
+		}
+		return items, total, nil
+	}
+}
+
+// List new records awaiting review.
+//
+//	@Summary		List pending new records
+//	@Description	editor/admin see all; a submitter sees their own. Each item carries its associated submissions.
+//	@Tags			review
+//	@Produce		json
+//	@Param			type	query		string	true	"volume, publisher, studio, person, or license"
+//	@Param			start	query		int		false	"Offset"
+//	@Param			limit	query		int		false	"Page size"
+//	@Success		200		{object}	pendingListResponse
+//	@Failure		400		{object}	apiv.ErrorVO
+//	@Failure		500		{object}	apiv.ErrorVO
+//	@Router			/review-queue/pending [get]
+func listPendingSubmissions(c *gin.Context) {
+	list, known := pendingListers[c.Query("type")]
+	start, startErr := strconv.ParseInt(c.DefaultQuery("start", "0"), 10, 64)
+	limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "0"))
+	if !known || startErr != nil || limitErr != nil {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "a known type and numeric start and limit are required"})
+		return
+	}
+	items, total, err := list(c.Request.Context(), roleReader(c), start, limit)
+	if err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return
+	}
+	c.JSON(http.StatusOK, pendingListResponse{Items: items, Total: total})
+}

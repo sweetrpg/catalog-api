@@ -366,6 +366,40 @@ definitions:
       version:
         type: integer
     type: object
+  server.pendingItem:
+    properties:
+      record: {}
+      references:
+        description: References are a volume's unpublished links; UsedBy are the pending
+          volumes using a record.
+        items:
+          $ref: '#/definitions/server.pendingReference'
+        type: array
+      usedBy:
+        items:
+          $ref: '#/definitions/server.pendingUse'
+        type: array
+      usedByTotal:
+        type: integer
+    type: object
+  server.pendingListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.pendingItem'
+        type: array
+      total:
+        type: integer
+    type: object
+  server.pendingReference:
+    properties:
+      id:
+        type: string
+      state:
+        type: string
+      type:
+        type: string
+    type: object
   server.pendingStagedAssetsResponse:
     properties:
       coverAssetHashes:
@@ -376,6 +410,15 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  server.pendingUse:
+    properties:
+      id:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
     type: object
   server.propertyRequest:
     properties:
@@ -1266,6 +1309,42 @@ paths:
       summary: Search publishers
       tags:
       - publishers
+  /review-queue/pending:
+    get:
+      description: editor/admin see all; a submitter sees their own. Each item carries
+        its associated submissions.
+      parameters:
+      - description: volume, publisher, studio, person, or license
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.pendingListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List pending new records
+      tags:
+      - review
   /review-queue/unfinished:
     get:
       description: Volume submissions whose accept or rejection holds claims, oldest

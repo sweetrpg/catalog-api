@@ -517,6 +517,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/pending": {
+            "get": {
+                "description": "editor/admin see all; a submitter sees their own. Each item carries its associated submissions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List pending new records",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/review-queue/unfinished": {
             "get": {
                 "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it when can_cancel is true.",
@@ -2958,6 +3011,56 @@ const docTemplate = `{
                 }
             }
         },
+        "server.pendingItem": {
+            "type": "object",
+            "properties": {
+                "record": {},
+                "references": {
+                    "description": "References are a volume's unpublished links; UsedBy are the pending volumes using a record.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingReference"
+                    }
+                },
+                "usedBy": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingUse"
+                    }
+                },
+                "usedByTotal": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.pendingListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingItem"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.pendingReference": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "server.pendingStagedAssetsResponse": {
             "type": "object",
             "properties": {
@@ -2972,6 +3075,20 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "server.pendingUse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
