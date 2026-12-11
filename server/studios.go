@@ -103,6 +103,7 @@ func setupStudioHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	g.PATCH("/studios/:id", writeRoles, patchEntityVersion(studioVersionConfig, store))
 	g.POST("/studios/:id/versions/:version/retract", writeRoles, retractEntityVersion(studioVersionConfig))
 	g.POST("/studios/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(studioVersionConfig))
+	g.POST("/studios/:id/versions/:version/pull-back", writeRoles, pullBackSubmission("studio"))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/studios/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(studioVersionConfig, store))

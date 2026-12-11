@@ -150,6 +150,7 @@ func setupLicenseHandlers(g *gin.Engine, store persistence.CacheStore, ttls cach
 	g.PATCH("/licenses/:id", writeRoles, patchEntityVersion(licenseVersionConfig, store))
 	g.POST("/licenses/:id/versions/:version/retract", writeRoles, retractEntityVersion(licenseVersionConfig))
 	g.POST("/licenses/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(licenseVersionConfig))
+	g.POST("/licenses/:id/versions/:version/pull-back", writeRoles, pullBackSubmission("license"))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/licenses/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(licenseVersionConfig, store))
