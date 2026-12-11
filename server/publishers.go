@@ -107,6 +107,7 @@ func setupPublisherHandlers(g *gin.Engine, store persistence.CacheStore, ttls ca
 	g.PATCH("/publishers/:id", writeRoles, patchEntityVersion(publisherVersionConfig, store))
 	g.POST("/publishers/:id/versions/:version/retract", writeRoles, retractEntityVersion(publisherVersionConfig))
 	g.POST("/publishers/:id/versions/:version/resubmit", writeRoles, resubmitEntityVersion(publisherVersionConfig))
+	g.POST("/publishers/:id/versions/:version/pull-back", writeRoles, pullBackSubmission("publisher"))
 
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 	g.POST("/publishers/:id/versions/:version/accept", reviewRoles, acceptEntityVersion(publisherVersionConfig, store))
