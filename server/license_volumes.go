@@ -52,6 +52,19 @@ func fetchLicenseVolumeIDs(c *gin.Context, licenseID string) ([]string, error) {
 // submitters). Not transactional - matches this codebase's existing multi-entity fetch/update
 // loops (e.g. applyVolumePatch's own Publisher/Studio ID resolution), which don't use Mongo
 // transactions either.
+//
+//	@Summary		Set a license's volumes
+//	@Description	editor/admin only. Replaces the whole list.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path	string					true	"Record ID"
+//	@Param			request	body	patchLicenseVolumesRequest	true	"Volume IDs"
+//	@Success		200	{object}	object
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/licenses/{id}/volumes [patch]
 func patchLicenseVolumes(c *gin.Context, store persistence.CacheStore) {
 	id := c.Param("id")
 

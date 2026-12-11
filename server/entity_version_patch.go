@@ -74,6 +74,22 @@ type entityVersionAPIConfig[T any, V any] struct {
 
 // createEntityVersion creates a brand-new record: live for editor and admin, and for a submitter
 // either live or pending review, per createsPending.
+//
+//	@Summary		Create a record
+//	@Description	Live for editor and admin. A submitter's create waits for review while gating is on.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body	object	true	"Record fields"
+//	@Success		201	{object}	object
+//	@Success		202	{object}	pendingCreateResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Failure		503	{object}	apiv.ErrorVO
+//	@Router			/publishers [post]
+//	@Router			/studios [post]
+//	@Router			/persons [post]
+//	@Router			/licenses [post]
 func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var entity T
@@ -152,6 +168,16 @@ type bulkCreateResult struct {
 // (every current bulk-create consumer, e.g. Person, keys its required display name that way),
 // a blank value fails that entry before ever reaching cfg.create - this generic engine has no
 // other validation of its own.
+//
+//	@Summary		Create many persons
+//	@Description	editor/admin only. Each entry succeeds or fails on its own.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			request	body	[]object	true	"Records"
+//	@Success		200	{object}	map[string][]bulkCreateResult
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Router			/persons/bulk [post]
 func bulkCreateEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var rawEntries []json.RawMessage
@@ -199,6 +225,23 @@ func bulkCreateEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 
 // patchEntityVersion edits an entity, or submits an edit for review, creating a version either
 // way - the version-model counterpart of patchEntity.
+//
+//	@Summary		Edit a record
+//	@Description	Applied at once for editor and admin; a submitter's edit waits for review.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			request	body	object	true	"Changed fields"
+//	@Success		200	{object}	object
+//	@Success		202	{object}	submittedVersionResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id} [patch]
+//	@Router			/studios/{id} [patch]
+//	@Router			/persons/{id} [patch]
+//	@Router			/licenses/{id} [patch]
 func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -299,6 +342,19 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 // deleteEntity soft-deletes a record - admin only (see rollbackRoles' gate on the caller's
 // route registration). Idempotent: deleting an already-deleted record just re-stamps
 // deleted_at/deleted_by, matching data.softDelete's own idempotent behavior.
+//
+//	@Summary		Delete a record
+//	@Description	admin only. Soft delete.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Success		204
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id} [delete]
+//	@Router			/studios/{id} [delete]
+//	@Router			/persons/{id} [delete]
+//	@Router			/licenses/{id} [delete]
 func deleteEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -330,6 +386,19 @@ func deleteEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persiste
 }
 
 // restoreEntity clears a soft-deleted record's deletion - admin only.
+//
+//	@Summary		Restore a deleted record
+//	@Description	admin only.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Success		200	{object}	object
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/restore [post]
+//	@Router			/studios/{id}/restore [post]
+//	@Router			/persons/{id}/restore [post]
+//	@Router			/licenses/{id}/restore [post]
 func restoreEntity[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -375,6 +444,18 @@ func entityVersionParam(c *gin.Context) (int, bool) {
 }
 
 // listEntityVersions lists a record's version history, newest first.
+//
+//	@Summary		List versions
+//	@Description	Newest first. Only editor and admin see other people's unpublished versions.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Success		200	{array}	object
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions [get]
+//	@Router			/studios/{id}/versions [get]
+//	@Router			/persons/{id}/versions [get]
+//	@Router			/licenses/{id}/versions [get]
 func listEntityVersions[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		versions, err := cfg.listVersions(c, c.Param("id"), versionReader(c))
@@ -388,6 +469,21 @@ func listEntityVersions[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Hand
 }
 
 // getEntityVersion fetches one version's full field snapshot.
+//
+//	@Summary		Get a version
+//	@Description	A version the caller may not see is 404.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Success		200	{object}	object
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version} [get]
+//	@Router			/studios/{id}/versions/{version} [get]
+//	@Router			/persons/{id}/versions/{version} [get]
+//	@Router			/licenses/{id}/versions/{version} [get]
 func getEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		version, ok := entityVersionParam(c)
@@ -409,6 +505,24 @@ func getEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Handle
 }
 
 // acceptEntityVersion accepts a submitted version, in full or in part.
+//
+//	@Summary		Accept a version
+//	@Description	editor/admin only. Accepts all fields, or those named.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Param			request	body	acceptVersionRequest	false	"Fields to accept"
+//	@Success		200	{object}	reviewVersionResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/accept [post]
+//	@Router			/studios/{id}/versions/{version}/accept [post]
+//	@Router			/persons/{id}/versions/{version}/accept [post]
+//	@Router			/licenses/{id}/versions/{version}/accept [post]
 func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store persistence.CacheStore) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -463,6 +577,24 @@ func acceptEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 }
 
 // rejectEntityVersion rejects a submitted version in full.
+//
+//	@Summary		Reject a version
+//	@Description	editor/admin only.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Param			request	body	rejectVersionRequest	false	"Note and mode"
+//	@Success		200	{object}	reviewVersionResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/reject [post]
+//	@Router			/studios/{id}/versions/{version}/reject [post]
+//	@Router			/persons/{id}/versions/{version}/reject [post]
+//	@Router			/licenses/{id}/versions/{version}/reject [post]
 func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -497,6 +629,22 @@ func rejectEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Han
 }
 
 // retractEntityVersion lets the original submitter withdraw their submitted or returned version.
+//
+//	@Summary		Retract a submission
+//	@Description	The submitter only. Withdraws a submitted or returned version.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Success		200	{object}	reviewVersionResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/retract [post]
+//	@Router			/studios/{id}/versions/{version}/retract [post]
+//	@Router			/persons/{id}/versions/{version}/retract [post]
+//	@Router			/licenses/{id}/versions/{version}/retract [post]
 func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		withdrawSubmission(c, cfg.recordType)
@@ -504,6 +652,21 @@ func retractEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.Ha
 }
 
 // setCurrentEntityVersion rolls a record back (or forward) to an arbitrary existing version.
+//
+//	@Summary		Set the current version
+//	@Description	admin only.
+//	@Tags			entities
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Success		200	{object}	object
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/current [post]
+//	@Router			/studios/{id}/versions/{version}/current [post]
+//	@Router			/persons/{id}/versions/{version}/current [post]
+//	@Router			/licenses/{id}/versions/{version}/current [post]
 func setCurrentEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")

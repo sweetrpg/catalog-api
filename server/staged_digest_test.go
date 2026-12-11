@@ -88,3 +88,60 @@ func TestAcceptSparesAStagedFileAnotherVolumeStillNames(t *testing.T) {
 		t.Fatalf("shared staged cover: %v", err)
 	}
 }
+
+func TestEditorCreatePromotesStagedAssets(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	cover, sample := testOwner+"-9101", testOwner+"-9102"
+	seedStagedAsset(t, deps, stagedCoverKind, cover, []byte("cover"))
+	seedStagedAsset(t, deps, stagedSampleKind, sample, []byte("sample"))
+
+	rec := doPost(t, deps.Router, "/volumes", map[string]any{"title": "With Art",
+		"coverAssetId": cover, "sampleAssetIds": []string{sample}})
+
+	if rec.Code != http.StatusCreated || rec.Header().Get("X-Unattached-Asset") != "" {
+		t.Fatalf("create = %d, unattached = %q: %s", rec.Code, rec.Header().Values("X-Unattached-Asset"), rec.Body.String())
+	}
+	var body struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	decodeBody(t, rec, &body)
+	got, err := data.GetVolume(t.Context(), body.Data.ID)
+	if err != nil || got == nil {
+		t.Fatalf("volume = %v, err = %v", got, err)
+	}
+	if got.CoverAssetId != got.ID || len(got.SampleAssetIds) != 1 || got.SampleAssetIds[0] != got.ID+"-0" {
+		t.Fatalf("assets = %q %v", got.CoverAssetId, got.SampleAssetIds)
+	}
+	if assetExists(t, deps.AssetsURL, stagedCoverKind, cover) {
+		t.Error("staged cover left after promotion")
+	}
+}
+
+func TestEditorCreateKeepsTheVolumeWhenPromotionFails(t *testing.T) {
+	base := newTestDeps(t, []string{authz.RoleEditor})
+	cover := testOwner + "-9103"
+	seedStagedAsset(t, base, stagedCoverKind, cover, []byte("cover"))
+	broken := failingAssets(t, base.AssetsURL, func(r *http.Request) bool {
+		return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/asset/cover/")
+	})
+	deps := newTestDepsWithAssets(t, []string{authz.RoleEditor}, broken)
+
+	rec := doPost(t, deps.Router, "/volumes", map[string]any{"title": "Art Failed", "coverAssetId": cover})
+
+	if rec.Code != http.StatusCreated || rec.Header().Get("X-Unattached-Asset") != "cover:"+cover {
+		t.Fatalf("create = %d, unattached = %q: %s", rec.Code, rec.Header().Values("X-Unattached-Asset"), rec.Body.String())
+	}
+	if !assetExists(t, base.AssetsURL, stagedCoverKind, cover) {
+		t.Error("staged cover deleted though nothing was attached")
+	}
+}
+
+func TestEditorCreateRefusesAnotherUsersStagedFile(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	rec := doPost(t, deps.Router, "/volumes", map[string]any{"title": "Not Mine", "coverAssetId": "auth0-other-owner-1"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body.String())
+	}
+}
