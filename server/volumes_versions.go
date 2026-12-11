@@ -207,8 +207,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
-	staged, ok := copyStaged(c, assetsClient, submitted, selectedFields)
-	if !ok {
+	staged, err := copyStaged(c, assetsClient, submitted, selectedFields)
+	if err != nil {
 		return
 	}
 	if !claim.renew(c) {
@@ -248,8 +248,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 
 // copyStaged copies the staged files an accept will apply to their live ids. Staged edit-session
 // assets ride with the submission as a whole, and an unselected or conflicted image must not
-// overwrite the live file. It writes the response when ok is false.
-func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, bool) {
+// overwrite the live file. It writes the response when it returns an error.
+func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, error) {
 	id := submitted.RecordID
 	var coverID string
 	if submitted.StagedCoverAssetId != nil {
@@ -260,7 +260,7 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 		logging.Logger.Error("copyStaged: staged image check failed", "id", id, "version", submitted.Version, "error", err)
 		sentry.CaptureException(err)
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
-		return promotion{}, false
+		return promotion{}, err
 	}
 	sampleIDs := submitted.StagedSampleAssetIds
 	if !applyCover {
@@ -277,9 +277,9 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 		} else {
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
 		}
-		return promotion{}, false
+		return promotion{}, err
 	}
-	return staged, true
+	return staged, nil
 }
 
 func publishAcceptedVolume(c *gin.Context, id string, version int, base *int) {
