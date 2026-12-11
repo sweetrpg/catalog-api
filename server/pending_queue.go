@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/gin-gonic/gin"
 	apiv "github.com/sweetrpg/api-core.go/vo"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
+	"github.com/sweetrpg/common.go/logging"
 )
 
 // usedByLimit caps the volumes listed for one pending record; usedByTotal has the full count.
@@ -124,7 +126,10 @@ func listPendingSubmissions(c *gin.Context) {
 	}
 	items, total, err := list(c.Request.Context(), roleReader(c), start, limit)
 	if err != nil {
-		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		// The caller may be a submitter, so the error stays in the log.
+		logging.Logger.Error("listPendingSubmissions: query failed", "type", c.Query("type"), "error", err)
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: "pending submissions could not be listed"})
 		return
 	}
 	c.JSON(http.StatusOK, pendingListResponse{Items: items, Total: total})
