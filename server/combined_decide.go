@@ -80,6 +80,10 @@ func combinedDataError(c *gin.Context, step string, err error) {
 //	@Failure		409		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/review [post]
+//	@Router			/publishers/{id}/review [post]
+//	@Router			/studios/{id}/review [post]
+//	@Router			/persons/{id}/review [post]
+//	@Router			/licenses/{id}/review [post]
 func decideCombinedReview(entityType string, store persistence.CacheStore, assetsClient *assets.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, id := c.Request.Context(), c.Param("id")
@@ -369,6 +373,10 @@ func runCombined(c *gin.Context, store persistence.CacheStore, assetsClient *ass
 //	@Failure		409	{object}	apiv.ErrorVO
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/review [delete]
+//	@Router			/publishers/{id}/review [delete]
+//	@Router			/studios/{id}/review [delete]
+//	@Router			/persons/{id}/review [delete]
+//	@Router			/licenses/{id}/review [delete]
 func cancelCombinedReview(entityType string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		err := data.CancelCombinedReview(c.Request.Context(), entityType, c.Param("id"))
