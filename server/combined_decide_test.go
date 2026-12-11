@@ -218,3 +218,35 @@ func TestCombinedDecisionPublishesAStagedCover(t *testing.T) {
 		t.Fatal("staged cover left behind")
 	}
 }
+
+func TestCombinedStagedCleanupKeepsAFileALaterSubmissionNames(t *testing.T) {
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined shared cover")
+	staged := "bob-" + seed.ID
+	seedStagedAsset(t, deps, stagedCoverKind, staged, []byte("new cover"))
+	proposed, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	submit := func() {
+		if _, err := data.CreateSubmittedVolumeEdit(t.Context(), seed.ID, proposed, "bob", &staged, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit()
+	req := decisionFor(viewReview(t, deps.Router, seed.ID), 0)
+	// A submission arriving after the claim names the same file.
+	afterBundleStep = func(name string) error {
+		if name == "claim" {
+			submit()
+		}
+		return nil
+	}
+	defer func() { afterBundleStep = func(string) error { return nil } }()
+	if rec := doRequest(t, deps.Router, http.MethodPost, "/volumes/"+seed.ID+"/review", req); rec.Code != http.StatusOK {
+		t.Fatalf("decision = %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, _, err := assets.NewClient(deps.AssetsURL).Get(t.Context(), "token", stagedCoverKind, staged); err != nil {
+		t.Fatalf("shared staged cover deleted: %v", err)
+	}
+}
