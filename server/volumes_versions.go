@@ -270,8 +270,13 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 		sampleIDs = nil
 	}
 	staged := newPromotion(id, coverID, sampleIDs)
+	staged.expect(submitted)
 	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
+		if errors.Is(err, errStagedChanged) {
+			writeDataError(c, err, http.StatusConflict, code)
+		} else {
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
+		}
 		return promotion{}, false
 	}
 	return staged, true

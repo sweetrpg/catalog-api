@@ -78,8 +78,11 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 		return
 	}
 	// A pending volume's uploads are promoted at accept, so they must be the caller's own.
-	if pending && !checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds) {
-		return
+	var digests stagedDigests
+	if pending {
+		if digests, ok = checkStagedFiles(c, assetsClient, req.CoverAssetId, req.SampleAssetIds); !ok {
+			return
+		}
 	}
 
 	subject := authz.Viewer(c)
@@ -125,7 +128,7 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 			cover = &req.CoverAssetId
 		}
 		err = submitVolume(c, req.ReservationID, data.NewRecord, func(ctx context.Context) (string, int, error) {
-			created, err := data.AddPendingVolumeWithCredits(ctx, &newVolume, subject, cover, req.SampleAssetIds, pendingCredits(req.Credits))
+			created, err := data.AddPendingVolumeWithCredits(digests.context(ctx), &newVolume, subject, cover, req.SampleAssetIds, pendingCredits(req.Credits))
 			if err != nil || created == nil {
 				return "", 0, err
 			}

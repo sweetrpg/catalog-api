@@ -250,25 +250,34 @@ func copyCombinedImages(c *gin.Context, assetsClient *assets.Client, plan *data.
 	}
 	// A retry after a submission closed mustn't copy again: the staged file may have been uploaded
 	// anew since the review, or reclaimed.
+	files := newPromotion(plan.RecordID, plan.CoverFrom, plan.SamplesFrom)
 	for _, number := range plan.Submitted {
 		v, err := data.GetVolumeVersion(c.Request.Context(), plan.RecordID, number, internalReader)
 		if err != nil {
 			return err
 		}
-		if v != nil && string(v.State) != stateSubmitted {
+		if v == nil {
+			continue
+		}
+		if string(v.State) != stateSubmitted {
 			return nil
 		}
+		files.expect(v)
+	}
+	// Verified before the fence, so a changed file leaves the review cancellable.
+	loaded, _, err := files.load(c.Request.Context(), assetsClient, authz.Token(c))
+	if err != nil {
+		return err
 	}
 	if err := data.FenceCombinedReview(c.Request.Context(), plan.EntityType, plan.RecordID); err != nil {
 		return err
 	}
-	_, err := newPromotion(plan.RecordID, plan.CoverFrom, plan.SamplesFrom).copy(c.Request.Context(), assetsClient, authz.Token(c))
+	_, err = files.store(c.Request.Context(), assetsClient, authz.Token(c), loaded)
 	return err
 }
 
-// deleteCombinedStaged removes the closed submissions' staged files, keeping any that a version
-// still awaiting its submitter or a reviewer names. A failure is only logged: assets-web's
-// reclaim job removes what's left.
+// deleteCombinedStaged removes the reviewed submissions' staged files; deleteStaged spares any
+// still awaiting a submitter or a reviewer.
 func deleteCombinedStaged(c *gin.Context, assetsClient *assets.Client, id string, reviewed []int) {
 	ctx := c.Request.Context()
 	versions, err := data.ListVolumeVersions(ctx, id, internalReader)
@@ -276,23 +285,17 @@ func deleteCombinedStaged(c *gin.Context, assetsClient *assets.Client, id string
 		logging.Logger.Warn("combined review: staged cleanup skipped", "id", id, "error", err)
 		return
 	}
-	var closed, kept []promotedFile
+	var closed []promotedFile
 	for _, v := range versions {
+		if !slices.Contains(reviewed, v.Version) {
+			continue
+		}
 		cover := ""
 		if v.StagedCoverAssetId != nil {
 			cover = *v.StagedCoverAssetId
 		}
-		files := newPromotion(id, cover, v.StagedSampleAssetIds).files
-		switch state := string(v.State); {
-		case state == stateReturned || state == stateSubmitted:
-			kept = append(kept, files...)
-		case slices.Contains(reviewed, v.Version):
-			closed = append(closed, files...)
-		}
+		closed = append(closed, newPromotion(id, cover, v.StagedSampleAssetIds).files...)
 	}
-	closed = slices.DeleteFunc(closed, func(f promotedFile) bool {
-		return slices.ContainsFunc(kept, func(k promotedFile) bool { return k.fromKind == f.fromKind && k.fromID == f.fromID })
-	})
 	promotion{files: closed}.deleteStaged(ctx, assetsClient, authz.Token(c))
 }
 
