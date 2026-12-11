@@ -1681,6 +1681,111 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "editor/admin only. While a review is unfinished the body is ignored and the stored\ndecision is resumed. The same route exists under /publishers, /studios, /persons,\nand /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Decide a record's combined review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "editor/admin only. Refused once the record is published; entries already published\nstay published. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Cancel an unfinished combined review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
             }
         },
         "/volumes/{id}/reviews": {
@@ -2406,6 +2511,73 @@ const docTemplate = `{
                 },
                 "volumes": {
                     "$ref": "#/definitions/server.typeStatsVO"
+                }
+            }
+        },
+        "server.combinedChoice": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "option": {
+                    "description": "Option is the proposal's index, or -1 to keep the current content.",
+                    "type": "integer"
+                }
+            }
+        },
+        "server.combinedDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "choices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedChoice"
+                    }
+                },
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
+                },
+                "modes": {
+                    "description": "Modes (\"return\" or \"remove\") and Notes are keyed by submitted version.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "notes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "token": {
+                    "description": "Token is the view's token.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.combinedDecisionResponse": {
+            "type": "object",
+            "properties": {
+                "creditsIncomplete": {
+                    "description": "CreditsIncomplete means the review is unfinished; deciding again applies the credits.",
+                    "type": "boolean"
+                },
+                "missingCredits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

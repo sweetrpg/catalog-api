@@ -1,0 +1,99 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-data.go/data"
+)
+
+func decisionFor(view combinedViewResponse, option int) combinedDecisionRequest {
+	req := combinedDecisionRequest{Token: view.Token}
+	for _, s := range view.Slots {
+		req.Choices = append(req.Choices, combinedChoice{Field: s.Field, Key: s.Key, Option: option})
+	}
+	return req
+}
+
+func TestCombinedDecisionPublishesTheChosenValueOnce(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Decide")
+	submitTitle(t, seed.ID, "Decide B", "bob")
+	view := viewReview(t, editor, seed.ID)
+	path := "/volumes/" + seed.ID + "/review"
+
+	submitTitle(t, seed.ID, "Decide C", "cora")
+	if rec := doRequest(t, editor, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusConflict {
+		t.Fatalf("stale decision = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	view = viewReview(t, editor, seed.ID)
+	if rec := doRequest(t, editor, http.MethodPost, path, combinedDecisionRequest{Token: view.Token}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("decision without choices = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(t, editor, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusOK {
+		t.Fatalf("decision = %d: %s", rec.Code, rec.Body.String())
+	}
+	got, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil || got.Title != "Decide B" {
+		t.Fatalf("volume = %+v, err = %v", got, err)
+	}
+}
+
+func TestCombinedDecisionResumesAfterAFailureAtEachStep(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	for _, step := range []string{"claim", "publish_entries", "publish", "reject_entries", "release", "finish"} {
+		seed := seedVolume(t, "Resume "+step)
+		submitTitle(t, seed.ID, "After "+step, "bob")
+		path := "/volumes/" + seed.ID + "/review"
+		req := decisionFor(viewReview(t, editor, seed.ID), 0)
+		afterBundleStep = func(name string) error {
+			if name == step {
+				return errors.New("stop")
+			}
+			return nil
+		}
+		rec := doRequest(t, editor, http.MethodPost, path, req)
+		afterBundleStep = func(string) error { return nil }
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("%s: first = %d: %s", step, rec.Code, rec.Body.String())
+		}
+		// "finish" fails after the plan is gone, so there is nothing left to resume.
+		if step != "finish" {
+			if rec := doRequest(t, editor, http.MethodPost, path, req); rec.Code != http.StatusOK {
+				t.Fatalf("%s: resume = %d: %s", step, rec.Code, rec.Body.String())
+			}
+		}
+		if got, err := data.GetVolume(t.Context(), seed.ID); err != nil || got.Title != "After "+step {
+			t.Fatalf("%s: volume = %+v, err = %v", step, got, err)
+		}
+		if _, err := data.GetCombinedPlan(t.Context(), recordTypeVolume, seed.ID); !errors.Is(err, data.ErrNoCombinedPlan) {
+			t.Fatalf("%s: plan left behind: %v", step, err)
+		}
+	}
+}
+
+func TestCombinedReviewCancelOnlyBeforePublication(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Cancel")
+	submitTitle(t, seed.ID, "Cancel B", "bob")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+	for _, tc := range []struct {
+		step string
+		want int
+	}{{"claim", http.StatusNoContent}, {"publish", http.StatusConflict}} {
+		afterBundleStep = func(name string) error {
+			if name == tc.step {
+				return errors.New("stop")
+			}
+			return nil
+		}
+		doRequest(t, editor, http.MethodPost, path, req)
+		afterBundleStep = func(string) error { return nil }
+		if rec := doRequest(t, editor, http.MethodDelete, path, nil); rec.Code != tc.want {
+			t.Fatalf("cancel after %s = %d, want %d: %s", tc.step, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}

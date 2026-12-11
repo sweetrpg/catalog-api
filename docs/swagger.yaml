@@ -61,6 +61,53 @@ definitions:
       volumes:
         $ref: '#/definitions/server.typeStatsVO'
     type: object
+  server.combinedChoice:
+    properties:
+      field:
+        type: string
+      key:
+        type: string
+      option:
+        description: Option is the proposal's index, or -1 to keep the current content.
+        type: integer
+    type: object
+  server.combinedDecisionRequest:
+    properties:
+      choices:
+        items:
+          $ref: '#/definitions/server.combinedChoice'
+        type: array
+      decisions:
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
+      modes:
+        additionalProperties:
+          type: string
+        description: Modes ("return" or "remove") and Notes are keyed by submitted
+          version.
+        type: object
+      notes:
+        additionalProperties:
+          type: string
+        type: object
+      token:
+        description: Token is the view's token.
+        type: string
+    type: object
+  server.combinedDecisionResponse:
+    properties:
+      creditsIncomplete:
+        description: CreditsIncomplete means the review is unfinished; deciding again
+          applies the credits.
+        type: boolean
+      missingCredits:
+        items:
+          $ref: '#/definitions/server.creditRequest'
+        type: array
+      version:
+        type: integer
+    type: object
   server.combinedEntry:
     properties:
       id:
@@ -1975,6 +2022,36 @@ paths:
       tags:
       - volumes
   /volumes/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
     get:
       description: |-
         editor/admin only. Returns each choice to make and the token a decision must send back.
@@ -2001,6 +2078,51 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
       tags:
       - review
   /volumes/{id}/reviews:
