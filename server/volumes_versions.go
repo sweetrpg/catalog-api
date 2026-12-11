@@ -415,7 +415,8 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
 		return
 	}
-	if string(submitted.State) != stateSubmitted {
+	// Ownership comes before state: anyone else falls through to the data layer's 404.
+	if submitted.SubmittedBy == userID && string(submitted.State) != stateSubmitted {
 		writeNotSubmitted(c)
 		return
 	}
