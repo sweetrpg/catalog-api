@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/constants"
@@ -61,6 +62,33 @@ func TestVolumePullBackReturnsWithGatingOn(t *testing.T) {
 	}
 	if err := data.ReleaseDraft(t.Context(), session.ReservationID, me); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVolumePullBackRefusals(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	const me = "auth0|test-reviewer"
+	seed := seedVolume(t, "Refused Base")
+	deps := newTestDeps(t, []string{authz.RoleSubmitter})
+	version := submitTitle(t, seed.ID, "Revise me", me)
+	path := "/volumes/" + seed.ID + "/versions/" + strconv.Itoa(version) + "/pull-back"
+
+	draft, err := data.ReserveDraft(t.Context(), data.DraftRequest{UserID: me, EntityType: recordTypeVolume,
+		RecordID: seed.ID, TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := doPost(t, deps.Router, path, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("draft in another slot = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	// Releasing fails if the refused pull-back already released it.
+	if err := data.ReleaseDraft(t.Context(), draft.ID, me); err != nil {
+		t.Fatal(err)
+	}
+
+	live := "/volumes/" + seed.ID + "/versions/1/pull-back"
+	if rec := doPost(t, deps.Router, live, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("live version pull-back = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }
 
