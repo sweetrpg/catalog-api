@@ -1,4 +1,26 @@
 
+## 0.42.0 - 2026-12-11
+
+### Added
+- View a record's combined review and read a submission's outcome
+- Decide, resume, and cancel a combined review
+- List pending new records with their associated submissions
+- Pull back a pending entry submission
+
+
+### Fixed
+- Report entry read errors and cover credits in the review token
+- Match a listed entry by field, type, and whole ID
+- Lease a combined review, copy staged images, and refuse credit edits meanwhile
+- Keep database errors out of the pending list response
+- Don't re-copy published images or delete a file still in review
+- Skip the image copy once any reviewed submission has closed
+- Keep internal error text out of responses
+- Hide internal error text from 400 responses
+- Return a pulled-back volume submission when gating is on
+
+
+
 ## 0.41.0 - 2026-12-11
 
 ### Added

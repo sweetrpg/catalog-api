@@ -44,7 +44,7 @@ func getVolumeTags(c *gin.Context) {
 	tags, err := data.GetVolumeTags(c.Request.Context(), limit)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	c.JSON(http.StatusOK, tags)

@@ -114,7 +114,7 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 	if err != nil {
 		logging.Logger.Error("patchVolume: volume lookup failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if existing == nil {
@@ -140,6 +140,15 @@ func patchVolume(c *gin.Context, store persistence.CacheStore) {
 		state = catalogmodels.VersionStateLive
 	}
 	logging.Logger.Info("patchVolume: branch selected", "id", id, "isEditor", isEditor, "state", string(state))
+	// A live credit change is written before the version, so it takes the claim itself: an
+	// unfinished review refuses it.
+	if isEditor && req.Credits != nil {
+		claim, ok := claimVolume(c, id)
+		if !ok {
+			return
+		}
+		defer claim.release(c)
+	}
 	applyVolumePatch(c, existing, req, state, store)
 }
 
@@ -240,7 +249,7 @@ func applyVolumePatch(
 		if err != nil {
 			logging.Logger.Error("applyVolumePatch: credits diff failed", "id", existing.ID, "error", err)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "update_failed", Message: internalMessage(c, err)})
 			return false
 		}
 		// Contributions live in their own collection, so invalidateVolumeAssociationCache below
@@ -299,7 +308,7 @@ func applyVolumePatch(
 	if err != nil {
 		logging.Logger.Error("applyVolumePatch: post-update query failed", "id", existing.ID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return false
 	}
 

@@ -72,37 +72,37 @@ func getCatalogStats(c *gin.Context) {
 	volumeStats, err := data.GetVolumeTypeStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	publisherStats, err := data.GetPublisherStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	studioStats, err := data.GetStudioStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	personStats, err := data.GetPersonStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	licenseStats, err := data.GetLicenseStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	systemStats, err := data.GetSystemStats(c.Request.Context())
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 

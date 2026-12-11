@@ -474,6 +474,54 @@
                 }
             }
         },
+        "/publishers/{id}/versions/{version}/pull-back": {
+            "post": {
+                "description": "The submitter only. The same route exists under /studios, /persons, and /licenses.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Pull back a pending entry submission",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Submitted version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.reviewVersionResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/publishers/{id}/volumes": {
             "get": {
                 "description": "Gets all the volumes associated with a particular publisher",
@@ -505,6 +553,59 @@
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {}
+                    }
+                }
+            }
+        },
+        "/review-queue/pending": {
+            "get": {
+                "description": "editor/admin see all; a submitter sees their own. Each item carries its associated submissions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List pending new records",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
                     }
                 }
             }
@@ -1634,6 +1735,152 @@
                 }
             }
         },
+        "/volumes/{id}/review": {
+            "get": {
+                "description": "editor/admin only. Returns each choice to make and the token a decision must send back.\nThe same route exists under /publishers, /studios, /persons, and /licenses.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "View a record's combined review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedViewResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "editor/admin only. While a review is unfinished the body is ignored and the stored\ndecision is resumed. The same route exists under /publishers, /studios, /persons,\nand /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Decide a record's combined review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "editor/admin only. Refused once the record is published; entries already published\nstay published. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Cancel an unfinished combined review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/volumes/{id}/reviews": {
             "get": {
                 "description": "Lists every review for a single volume, filtered at the query layer rather than\nby fetching the whole /reviews collection. catalog-data has no ReviewsByVolume\nhelper, so this scopes the shared QueryReviews with a volume_id $in filter -\nsame approach as getPublisherVolumes.",
@@ -1921,6 +2168,54 @@
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/volumes/{id}/versions/{version}/outcome": {
+            "get": {
+                "description": "The submitter or an editor/admin; anyone else gets 404. The same route exists under\n/publishers, /studios, /persons, and /licenses.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Read a submission's outcome",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Submitted version number",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.outcomeResponse"
                         }
                     },
                     "404": {
@@ -2312,6 +2607,181 @@
                 }
             }
         },
+        "server.combinedChoice": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "option": {
+                    "description": "Option is the proposal's index, or -1 to keep the current content.",
+                    "type": "integer"
+                }
+            }
+        },
+        "server.combinedDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "choices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedChoice"
+                    }
+                },
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.entryDecision"
+                    }
+                },
+                "modes": {
+                    "description": "Modes (\"return\" or \"remove\") and Notes are keyed by submitted version.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "notes": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "token": {
+                    "description": "Token is the view's token.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.combinedDecisionResponse": {
+            "type": "object",
+            "properties": {
+                "creditsIncomplete": {
+                    "description": "CreditsIncomplete means the review is unfinished; deciding again applies the credits.",
+                    "type": "boolean"
+                },
+                "missingCredits": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.creditRequest"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.combinedEntry": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.combinedProposal": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "content": {}
+            }
+        },
+        "server.combinedSlot": {
+            "type": "object",
+            "properties": {
+                "current": {},
+                "field": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind is value, item (on or off a list), or name (one entry per tag or property name).",
+                    "type": "string"
+                },
+                "liveChanged": {
+                    "description": "LiveChanged are the versions whose base differs from the current content.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "needsChoice": {
+                    "type": "boolean"
+                },
+                "proposals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedProposal"
+                    }
+                }
+            }
+        },
+        "server.combinedSubmission": {
+            "type": "object",
+            "properties": {
+                "submittedAt": {
+                    "type": "string"
+                },
+                "submittedBy": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.combinedViewResponse": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "type": "integer"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedEntry"
+                    }
+                },
+                "slots": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedSlot"
+                    }
+                },
+                "submissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.combinedSubmission"
+                    }
+                },
+                "token": {
+                    "type": "string"
+                },
+                "unfinished": {
+                    "description": "Unfinished is set while a review of this record has a stored plan.",
+                    "type": "boolean"
+                }
+            }
+        },
         "server.createVolumeRequest": {
             "type": "object",
             "properties": {
@@ -2470,6 +2940,28 @@
                 }
             }
         },
+        "server.outcomeResponse": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "description": "Changes have the keys field, key, proposed, outcome, and result.",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "resultingVersion": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
         "server.patchVolumeRequest": {
             "type": "object",
             "properties": {
@@ -2559,6 +3051,56 @@
                 }
             }
         },
+        "server.pendingItem": {
+            "type": "object",
+            "properties": {
+                "record": {},
+                "references": {
+                    "description": "References are a volume's unpublished links; UsedBy are the pending volumes using a record.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingReference"
+                    }
+                },
+                "usedBy": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingUse"
+                    }
+                },
+                "usedByTotal": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.pendingListResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.pendingItem"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.pendingReference": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "server.pendingStagedAssetsResponse": {
             "type": "object",
             "properties": {
@@ -2573,6 +3115,20 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "server.pendingUse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

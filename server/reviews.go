@@ -47,7 +47,7 @@ func listReviews(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("listReviews: query failed", "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 	logging.Logger.Debug("listReviews: exit", "count", len(vos))
@@ -55,7 +55,7 @@ func listReviews(c *gin.Context) {
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vos); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }
 
@@ -80,7 +80,7 @@ func getReview(c *gin.Context) {
 	if err != nil {
 		logging.Logger.Error("getReview: query failed", "id", id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 		return
 	}
 
@@ -94,6 +94,6 @@ func getReview(c *gin.Context) {
 	c.Writer.Header().Set("Content-type", jsonapi.MediaType)
 	if err := jsonapi.MarshalPayload(c.Writer, vo); err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
 	}
 }

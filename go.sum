@@ -303,8 +303,8 @@ github.com/sweetrpg/api-core.go v0.4.1 h1://HSoAvoeTzCoz6m+LS/DfFa9wJosHrO6n5Z1f
 github.com/sweetrpg/api-core.go v0.4.1/go.mod h1:9B1nsL1IHhFQ5SVdfU7hRmPlNW4dJFVRJMQLyi2HHqU=
 github.com/sweetrpg/authz-client.go v0.2.0 h1:HYzR872fxO/JvSgdWPvdc67bI/5OgmbNNHrGb1QOMX0=
 github.com/sweetrpg/authz-client.go v0.2.0/go.mod h1:D5v5R+rW71cy298b7dMaAPTtWpkAntqGMFN3vQdkaSA=
-github.com/sweetrpg/catalog-data.go v0.27.0 h1:/Mt71RZ76IA4vIv8lLFupu/xdhK1Qk3mkHqB9wTnJpk=
-github.com/sweetrpg/catalog-data.go v0.27.0/go.mod h1:A9hYSuyzzVVSogbS5ts+V9AOx9dMr+UkYNvc5ziRnU0=
+github.com/sweetrpg/catalog-data.go v0.28.2 h1:WSvl6dN7TvlTyUkFudbKJAV/05PSElV1QIwRGG8szFk=
+github.com/sweetrpg/catalog-data.go v0.28.2/go.mod h1:A9hYSuyzzVVSogbS5ts+V9AOx9dMr+UkYNvc5ziRnU0=
 github.com/sweetrpg/catalog-objects.go v0.9.0 h1:ZuRoWxEo8/qwALgkX+1lTjUsqhD+TeTnXm0XfUCLaLo=
 github.com/sweetrpg/catalog-objects.go v0.9.0/go.mod h1:CcDeIiB7lywiRfjGwnn+cnl/DKDlZZRPhrDF4PvSCnw=
 github.com/sweetrpg/common.go v0.0.16 h1:XT8PwUXz0BOMIITXLjw3G6rEjjRUEs0Xs4+R9o2fVBk=

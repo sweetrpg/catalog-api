@@ -61,6 +61,128 @@ definitions:
       volumes:
         $ref: '#/definitions/server.typeStatsVO'
     type: object
+  server.combinedChoice:
+    properties:
+      field:
+        type: string
+      key:
+        type: string
+      option:
+        description: Option is the proposal's index, or -1 to keep the current content.
+        type: integer
+    type: object
+  server.combinedDecisionRequest:
+    properties:
+      choices:
+        items:
+          $ref: '#/definitions/server.combinedChoice'
+        type: array
+      decisions:
+        items:
+          $ref: '#/definitions/server.entryDecision'
+        type: array
+      modes:
+        additionalProperties:
+          type: string
+        description: Modes ("return" or "remove") and Notes are keyed by submitted
+          version.
+        type: object
+      notes:
+        additionalProperties:
+          type: string
+        type: object
+      token:
+        description: Token is the view's token.
+        type: string
+    type: object
+  server.combinedDecisionResponse:
+    properties:
+      creditsIncomplete:
+        description: CreditsIncomplete means the review is unfinished; deciding again
+          applies the credits.
+        type: boolean
+      missingCredits:
+        items:
+          $ref: '#/definitions/server.creditRequest'
+        type: array
+      version:
+        type: integer
+    type: object
+  server.combinedEntry:
+    properties:
+      id:
+        type: string
+      state:
+        type: string
+      type:
+        type: string
+      version:
+        type: integer
+    type: object
+  server.combinedProposal:
+    properties:
+      by:
+        items:
+          type: integer
+        type: array
+      content: {}
+    type: object
+  server.combinedSlot:
+    properties:
+      current: {}
+      field:
+        type: string
+      key:
+        type: string
+      kind:
+        description: Kind is value, item (on or off a list), or name (one entry per
+          tag or property name).
+        type: string
+      liveChanged:
+        description: LiveChanged are the versions whose base differs from the current
+          content.
+        items:
+          type: integer
+        type: array
+      needsChoice:
+        type: boolean
+      proposals:
+        items:
+          $ref: '#/definitions/server.combinedProposal'
+        type: array
+    type: object
+  server.combinedSubmission:
+    properties:
+      submittedAt:
+        type: string
+      submittedBy:
+        type: string
+      version:
+        type: integer
+    type: object
+  server.combinedViewResponse:
+    properties:
+      current:
+        type: integer
+      entries:
+        items:
+          $ref: '#/definitions/server.combinedEntry'
+        type: array
+      slots:
+        items:
+          $ref: '#/definitions/server.combinedSlot'
+        type: array
+      submissions:
+        items:
+          $ref: '#/definitions/server.combinedSubmission'
+        type: array
+      token:
+        type: string
+      unfinished:
+        description: Unfinished is set while a review of this record has a stored
+          plan.
+        type: boolean
+    type: object
   server.createVolumeRequest:
     properties:
       coverAssetId:
@@ -167,6 +289,21 @@ definitions:
       recordId:
         type: string
     type: object
+  server.outcomeResponse:
+    properties:
+      changes:
+        description: Changes have the keys field, key, proposed, outcome, and result.
+        items:
+          additionalProperties: {}
+          type: object
+        type: array
+      comment:
+        type: string
+      resultingVersion:
+        type: integer
+      state:
+        type: string
+    type: object
   server.patchVolumeRequest:
     properties:
       coverAssetId:
@@ -229,6 +366,40 @@ definitions:
       version:
         type: integer
     type: object
+  server.pendingItem:
+    properties:
+      record: {}
+      references:
+        description: References are a volume's unpublished links; UsedBy are the pending
+          volumes using a record.
+        items:
+          $ref: '#/definitions/server.pendingReference'
+        type: array
+      usedBy:
+        items:
+          $ref: '#/definitions/server.pendingUse'
+        type: array
+      usedByTotal:
+        type: integer
+    type: object
+  server.pendingListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.pendingItem'
+        type: array
+      total:
+        type: integer
+    type: object
+  server.pendingReference:
+    properties:
+      id:
+        type: string
+      state:
+        type: string
+      type:
+        type: string
+    type: object
   server.pendingStagedAssetsResponse:
     properties:
       coverAssetHashes:
@@ -239,6 +410,15 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  server.pendingUse:
+    properties:
+      id:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
     type: object
   server.propertyRequest:
     properties:
@@ -1080,6 +1260,39 @@ paths:
       summary: Get a publisher
       tags:
       - publishers
+  /publishers/{id}/versions/{version}/pull-back:
+    post:
+      description: The submitter only. The same route exists under /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Pull back a pending entry submission
+      tags:
+      - review
   /publishers/{id}/volumes:
     get:
       description: Gets all the volumes associated with a particular publisher
@@ -1129,6 +1342,42 @@ paths:
       summary: Search publishers
       tags:
       - publishers
+  /review-queue/pending:
+    get:
+      description: editor/admin see all; a submitter sees their own. Each item carries
+        its associated submissions.
+      parameters:
+      - description: volume, publisher, studio, person, or license
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.pendingListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List pending new records
+      tags:
+      - review
   /review-queue/unfinished:
     get:
       description: Volume submissions whose accept or rejection holds claims, oldest
@@ -1884,6 +2133,110 @@ paths:
       summary: Restore a volume
       tags:
       - volumes
+  /volumes/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
+    get:
+      description: |-
+        editor/admin only. Returns each choice to make and the token a decision must send back.
+        The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedViewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
+      tags:
+      - review
   /volumes/{id}/reviews:
     get:
       description: |-
@@ -2093,6 +2446,40 @@ paths:
       summary: Set a volume's current version
       tags:
       - volumes
+  /volumes/{id}/versions/{version}/outcome:
+    get:
+      description: |-
+        The submitter or an editor/admin; anyone else gets 404. The same route exists under
+        /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.outcomeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Read a submission's outcome
+      tags:
+      - review
   /volumes/{id}/versions/{version}/pull-back:
     post:
       description: submitter only, and only their own submissions. Fails with 409

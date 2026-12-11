@@ -161,7 +161,7 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 	if err != nil {
 		logging.Logger.Error("createVolume: post-create query failed", "id", *id, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 
