@@ -193,7 +193,7 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("claim", nil) {
 		return
 	}
-	staged, ok := copyStaged(c, assetsClient, submitted, nil)
+	staged, ok := bundleStaged(c, assetsClient, submitted)
 	if !ok || !claim.renew(c) {
 		return
 	}
@@ -229,6 +229,19 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	c.JSON(http.StatusOK, reviewVersionResponse{
 		Version: accepted.Version, State: string(accepted.State), Conflicts: conflicts, MissingCredits: missing,
 		CreditsIncomplete: creditsErr != nil})
+}
+
+// bundleStaged copies the submission's staged files to their live ids. A resume after publication
+// doesn't copy again, as a staged file may have been uploaded anew since the review.
+func bundleStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO) (promotion, bool) {
+	if string(submitted.State) == stateSubmitted {
+		return copyStaged(c, assetsClient, submitted, nil)
+	}
+	var cover string
+	if submitted.StagedCoverAssetId != nil {
+		cover = *submitted.StagedCoverAssetId
+	}
+	return newPromotion(submitted.RecordID, cover, submitted.StagedSampleAssetIds), true
 }
 
 func publishEntries(ctx context.Context, record catalogmodels.AcceptRecord, reviewer string) error {
