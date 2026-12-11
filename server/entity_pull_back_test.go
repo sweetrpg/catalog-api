@@ -2,11 +2,15 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/constants"
+	"github.com/sweetrpg/catalog-api/editsession"
+	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
 func TestEntityPullBackFollowsGating(t *testing.T) {
@@ -33,5 +37,50 @@ func TestEntityPullBackFollowsGating(t *testing.T) {
 				t.Errorf("%s pull-back published the record", kind.path)
 			}
 		}
+	}
+}
+
+func TestVolumePullBackReturnsWithGatingOn(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	const me = "auth0|test-reviewer"
+	seed := seedVolume(t, "Returned Base")
+	deps := newTestDeps(t, []string{authz.RoleSubmitter})
+	version := submitTitle(t, seed.ID, "Revise me", me)
+
+	rec := doPost(t, deps.Router, "/volumes/"+seed.ID+"/versions/"+strconv.Itoa(version)+"/pull-back", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull-back = %d: %s", rec.Code, rec.Body.String())
+	}
+	got, err := data.GetVolumeVersion(t.Context(), seed.ID, version, internalReader)
+	if err != nil || string(got.State) != stateReturned {
+		t.Fatalf("version = %+v, err = %v", got, err)
+	}
+	session, err := editsession.NewStore(deps.RedisPool).Get(t.Context(), me, recordTypeVolume)
+	if err != nil || session == nil || session.ReservationID == "" {
+		t.Fatalf("session = %+v, err = %v", session, err)
+	}
+	if err := data.ReleaseDraft(t.Context(), session.ReservationID, me); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEntityPullBackRefusesOthersAndClosedVersions(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	submitter := newCreateRouter(t, authz.RoleSubmitter)
+	theirs, err := data.AddPendingPublisher(t.Context(), &vo.PublisherVO{Name: "Theirs"}, "auth0|other-owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := pendingKinds()[0].add(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := func(id string) string { return "/publishers/" + id + "/versions/1/pull-back" }
+	if rec := doRequest(t, submitter, http.MethodPost, path(*theirs), nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("another's pull-back = %d, want 404", rec.Code)
+	}
+	doRequest(t, submitter, http.MethodPost, path(*mine), nil)
+	if rec := doRequest(t, submitter, http.MethodPost, path(*mine), nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("second pull-back = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }
