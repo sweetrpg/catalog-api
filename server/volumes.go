@@ -59,6 +59,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 
 	g.GET("/review-queue/unfinished", reviewRoles, listUnfinishedBundles)
 	g.GET("/review-queue/pending", writeRoles, privateResponse, listPendingSubmissions)
+	g.GET("/review-queue/name-matches", writeRoles, privateResponse, listNameMatches)
 	g.DELETE("/volumes/:id/versions/:version/accept", reviewRoles, cancelBundleAccept)
 	g.POST("/volumes/:id/versions/:version/accept", reviewRoles, func(c *gin.Context) {
 		acceptVolumeVersion(c, assetsClient, store)

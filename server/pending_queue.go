@@ -34,6 +34,8 @@ type pendingItem struct {
 	References  []pendingReference `json:"references,omitempty"`
 	UsedBy      []pendingUse       `json:"usedBy,omitempty"`
 	UsedByTotal int64              `json:"usedByTotal,omitempty"`
+	// Duplicates are other records with the same name, shown to reviewers only.
+	Duplicates []nameMatch `json:"duplicates,omitempty"`
 }
 
 type pendingListResponse struct {
@@ -46,13 +48,13 @@ type pendingLister func(ctx context.Context, reader data.VersionReader, start in
 var pendingListers = map[string]pendingLister{
 	recordTypeVolume: listPendingVolumeItems,
 	"publisher": listPendingEntries("publisher", data.ListPendingPublishers,
-		func(v *vo.PublisherVersionVO) string { return v.RecordID }),
+		func(v *vo.PublisherVersionVO) (string, string) { return v.RecordID, v.Name }),
 	"studio": listPendingEntries("studio", data.ListPendingStudios,
-		func(v *vo.StudioVersionVO) string { return v.RecordID }),
+		func(v *vo.StudioVersionVO) (string, string) { return v.RecordID, v.Name }),
 	"person": listPendingEntries("person", data.ListPendingPersons,
-		func(v *vo.PersonVersionVO) string { return v.RecordID }),
+		func(v *vo.PersonVersionVO) (string, string) { return v.RecordID, v.Name }),
 	"license": listPendingEntries("license", data.ListPendingLicenses,
-		func(v *vo.LicenseVersionVO) string { return v.RecordID }),
+		func(v *vo.LicenseVersionVO) (string, string) { return v.RecordID, v.Title }),
 }
 
 func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
@@ -81,7 +83,7 @@ func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, star
 
 func listPendingEntries[V any](kind string,
 	list func(context.Context, data.VersionReader, int64, int) ([]*V, int64, error),
-	recordID func(*V) string) pendingLister {
+	identify func(*V) (recordID, name string)) pendingLister {
 	return func(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
 		versions, total, err := list(ctx, reader, start, limit)
 		if err != nil {
@@ -89,11 +91,17 @@ func listPendingEntries[V any](kind string,
 		}
 		items := []pendingItem{}
 		for _, v := range versions {
-			volumes, used, err := data.ListPendingVolumesReferencing(ctx, reader, kind, recordID(v), 0, usedByLimit)
+			recordID, name := identify(v)
+			volumes, used, err := data.ListPendingVolumesReferencing(ctx, reader, kind, recordID, 0, usedByLimit)
 			if err != nil {
 				return nil, 0, err
 			}
 			item := pendingItem{Record: v, UsedByTotal: used}
+			if reader.Reviewer {
+				if item.Duplicates, err = duplicatesOf(ctx, reader, kind, recordID, name); err != nil {
+					return nil, 0, err
+				}
+			}
 			for _, volume := range volumes {
 				item.UsedBy = append(item.UsedBy, pendingUse{volume.RecordID, volume.Version, volume.Title})
 			}
@@ -103,10 +111,22 @@ func listPendingEntries[V any](kind string,
 	}
 }
 
+// duplicatesOf lists the other records that share a pending record's name.
+func duplicatesOf(ctx context.Context, reader data.VersionReader, kind, recordID, name string) ([]nameMatch, error) {
+	matches, _, err := nameMatchers[kind](ctx, reader, name)
+	var others []nameMatch
+	for _, m := range matches {
+		if m.ID != recordID {
+			others = append(others, m)
+		}
+	}
+	return others, err
+}
+
 // List new records awaiting review.
 //
 //	@Summary		List pending new records
-//	@Description	editor/admin see all; a submitter sees their own. Each item carries its associated submissions.
+//	@Description	editor/admin see all; a submitter sees their own. Each item carries its associated submissions, and for editor/admin the other records with the same name.
 //	@Tags			review
 //	@Produce		json
 //	@Param			type	query		string	true	"volume, publisher, studio, person, or license"

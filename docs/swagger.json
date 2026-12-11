@@ -3243,9 +3243,57 @@
                 }
             }
         },
+        "/review-queue/name-matches": {
+            "get": {
+                "description": "Exact matches ignoring case, at most 20, published records first. A submitter sees published records and their own pending ones; editor/admin also see every pending one. Matches are a warning: nothing is refused.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List records with the same name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Name (a license's title)",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.nameMatchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/review-queue/pending": {
             "get": {
-                "description": "editor/admin see all; a submitter sees their own. Each item carries its associated submissions.",
+                "description": "editor/admin see all; a submitter sees their own. Each item carries its associated submissions, and for editor/admin the other records with the same name.",
                 "produces": [
                     "application/json"
                 ],
@@ -6554,6 +6602,38 @@
                 }
             }
         },
+        "server.nameMatch": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is live for a published record, or the pending version's state.",
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.nameMatchResponse": {
+            "type": "object",
+            "properties": {
+                "matches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.nameMatch"
+                    }
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
         "server.outcomeResponse": {
             "type": "object",
             "properties": {
@@ -6701,6 +6781,13 @@
         "server.pendingItem": {
             "type": "object",
             "properties": {
+                "duplicates": {
+                    "description": "Duplicates are other records with the same name, shown to reviewers only.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.nameMatch"
+                    }
+                },
                 "record": {},
                 "references": {
                     "description": "References are a volume's unpublished links; UsedBy are the pending volumes using a record.",
