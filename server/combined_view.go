@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -64,6 +65,9 @@ type combinedState struct {
 	Submissions []combinedSubmission `json:"submissions"`
 	Slots       []combinedSlot       `json:"slots"`
 	Entries     []combinedEntry      `json:"entries"`
+	// credits are all of a volume's current credits: only changed ones appear in Slots, but the
+	// token covers every one. Base credits are fixed per submitted version.
+	credits []catalogmodels.Credit
 }
 
 type combinedViewResponse struct {
@@ -131,6 +135,10 @@ func loadCombinedState(ctx context.Context, entityType, recordID string, credits
 		state.Slots = append(state.Slots, slot)
 	}
 	if entityType == recordTypeVolume {
+		state.credits = slices.Clone(*credits)
+		slices.SortFunc(state.credits, func(a, b catalogmodels.Credit) int {
+			return cmp.Or(cmp.Compare(a.PersonID, b.PersonID), cmp.Compare(a.Role, b.Role))
+		})
 		state.Entries, err = combinedEntries(ctx, recordID, state.Submissions)
 	}
 	return state, err
@@ -150,8 +158,11 @@ func combinedEntries(ctx context.Context, volumeID string, submissions []combine
 	seen := map[linkedEntry]bool{}
 	for _, s := range submissions {
 		version, err := data.GetVolumeVersion(ctx, volumeID, s.Version, internalReader)
-		if err != nil || version == nil {
-			return nil, errors.Join(err, data.ErrVersionNotFound)
+		if err != nil {
+			return nil, err
+		}
+		if version == nil {
+			return nil, data.ErrVersionNotFound
 		}
 		blocked, err := blockedLinks(ctx, version, nil, removalVetoes{})
 		if err != nil {
@@ -174,7 +185,10 @@ func combinedEntries(ctx context.Context, volumeID string, submissions []combine
 
 // reviewToken changes whenever anything a decision was made against does.
 func reviewToken(state *combinedState) (string, error) {
-	raw, err := json.Marshal(state)
+	raw, err := json.Marshal(struct {
+		State   *combinedState
+		Credits []catalogmodels.Credit
+	}{state, state.credits})
 	if err != nil {
 		return "", err
 	}
