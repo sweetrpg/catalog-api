@@ -212,6 +212,10 @@ func reviewToken(state *combinedState) (string, error) {
 //	@Failure		404	{object}	apiv.ErrorVO
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/review [get]
+//	@Router			/publishers/{id}/review [get]
+//	@Router			/studios/{id}/review [get]
+//	@Router			/persons/{id}/review [get]
+//	@Router			/licenses/{id}/review [get]
 func viewCombinedReview(entityType string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, id := c.Request.Context(), c.Param("id")
@@ -267,6 +271,10 @@ type outcomeResponse struct {
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id}/versions/{version}/outcome [get]
+//	@Router			/publishers/{id}/versions/{version}/outcome [get]
+//	@Router			/studios/{id}/versions/{version}/outcome [get]
+//	@Router			/persons/{id}/versions/{version}/outcome [get]
+//	@Router			/licenses/{id}/versions/{version}/outcome [get]
 func getSubmissionOutcome(entityType string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		version, ok := versionParam(c)

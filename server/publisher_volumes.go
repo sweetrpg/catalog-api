@@ -50,6 +50,19 @@ func fetchPublisherVolumeIDs(c *gin.Context, publisherID string) ([]string, erro
 // against the current one and updates each added/removed volume's own Publishers field directly.
 // Editor/admin only, same tier as patchStudioVolumes - this route writes to records other than
 // the one named in the URL.
+//
+//	@Summary		Set a publisher's volumes
+//	@Description	editor/admin only. Replaces the whole list.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path	string					true	"Record ID"
+//	@Param			request	body	patchPublisherVolumesRequest	true	"Volume IDs"
+//	@Success		200	{object}	object
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/volumes [patch]
 func patchPublisherVolumes(c *gin.Context, store persistence.CacheStore) {
 	id := c.Param("id")
 

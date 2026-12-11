@@ -49,6 +49,9 @@ func withdrawSubmission(c *gin.Context, entityType string) {
 //	@Failure		404		{object}	apiv.ErrorVO
 //	@Failure		409		{object}	apiv.ErrorVO
 //	@Router			/publishers/{id}/versions/{version}/pull-back [post]
+//	@Router			/studios/{id}/versions/{version}/pull-back [post]
+//	@Router			/persons/{id}/versions/{version}/pull-back [post]
+//	@Router			/licenses/{id}/versions/{version}/pull-back [post]
 func pullBackSubmission(entityType string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if os.Getenv(constants.SUBMISSION_GATING) != gatingOn {
@@ -188,6 +191,24 @@ func entityChanges(values map[string]string, arrays map[string][]string) (bson.M
 
 // resubmitEntityVersion resubmits a returned publisher, studio, person, or license. The body
 // takes the same fields as PATCH; an empty one resubmits unchanged.
+//
+//	@Summary		Resubmit a returned submission
+//	@Description	The submitter only. Takes the same fields as PATCH; an empty body resubmits unchanged.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id	path	string	true	"Record ID"
+//	@Param			version	path	int	true	"Version number"
+//	@Param			request	body	object	false	"Changed fields"
+//	@Success		202	{object}	submittedVersionResponse
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		409	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/publishers/{id}/versions/{version}/resubmit [post]
+//	@Router			/studios/{id}/versions/{version}/resubmit [post]
+//	@Router			/persons/{id}/versions/{version}/resubmit [post]
+//	@Router			/licenses/{id}/versions/{version}/resubmit [post]
 func resubmitEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		version, ok := entityVersionParam(c)

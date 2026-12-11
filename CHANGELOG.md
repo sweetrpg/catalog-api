@@ -1,4 +1,21 @@
 
+## 0.43.0 - 2026-12-11
+
+### Added
+- Verify staged file digests and spare files other submissions name
+
+
+### Fixed
+- Keep another draft or pull-back's reservation when refusing a pull-back
+- Answer not found before wrong state on pull-back
+- Keep another user's version hidden after a failed pull-back
+- Restore every submitted value when pulling back a volume
+- Restore stored link IDs on pull-back, including pending records
+- Don't copy staged files again when resuming a published accept
+- Cancel a bundle accept whose staged file changed
+
+
+
 ## 0.42.0 - 2026-12-11
 
 ### Added

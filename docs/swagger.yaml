@@ -37,6 +37,15 @@ definitions:
       value:
         type: string
     type: object
+  server.bulkCreateResult:
+    properties:
+      error:
+        type: string
+      id:
+        type: string
+      success:
+        type: boolean
+    type: object
   server.cancelAcceptResponse:
     properties:
       published:
@@ -303,6 +312,27 @@ definitions:
         type: integer
       state:
         type: string
+    type: object
+  server.patchLicenseVolumesRequest:
+    properties:
+      volumeIds:
+        items:
+          type: string
+        type: array
+    type: object
+  server.patchPublisherVolumesRequest:
+    properties:
+      volumeIds:
+        items:
+          type: string
+        type: array
+    type: object
+  server.patchStudioVolumesRequest:
+    properties:
+      volumeIds:
+        items:
+          type: string
+        type: array
     type: object
   server.patchVolumeRequest:
     properties:
@@ -1024,7 +1054,69 @@ paths:
       summary: List licenses
       tags:
       - licenses
+    post:
+      consumes:
+      - application/json
+      description: Live for editor and admin. A submitter's create waits for review
+        while gating is on.
+      parameters:
+      - description: Record fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.pendingCreateResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Create a record
+      tags:
+      - entities
   /licenses/{id}:
+    delete:
+      description: admin only. Soft delete.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Delete a record
+      tags:
+      - entities
     get:
       description: Get the details of a license from the database.
       parameters:
@@ -1048,6 +1140,527 @@ paths:
       summary: Get a license
       tags:
       - licenses
+    patch:
+      consumes:
+      - application/json
+      description: Applied at once for editor and admin; a submitter's edit waits
+        for review.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changed fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Edit a record
+      tags:
+      - entities
+  /licenses/{id}/restore:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Restore a deleted record
+      tags:
+      - entities
+  /licenses/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
+    get:
+      description: |-
+        editor/admin only. Returns each choice to make and the token a decision must send back.
+        The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedViewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
+      tags:
+      - review
+  /licenses/{id}/versions:
+    get:
+      description: Newest first. Only editor and admin see other people's unpublished
+        versions.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: object
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List versions
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}:
+    get:
+      description: A version the caller may not see is 404.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a version
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}/accept:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only. Accepts all fields, or those named.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Fields to accept
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.acceptVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Accept a version
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}/current:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set the current version
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}/outcome:
+    get:
+      description: |-
+        The submitter or an editor/admin; anyone else gets 404. The same route exists under
+        /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.outcomeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Read a submission's outcome
+      tags:
+      - review
+  /licenses/{id}/versions/{version}/pull-back:
+    post:
+      description: The submitter only. The same route exists under /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Pull back a pending entry submission
+      tags:
+      - review
+  /licenses/{id}/versions/{version}/reject:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Note and mode
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.rejectVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reject a version
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}/resubmit:
+    post:
+      consumes:
+      - application/json
+      description: The submitter only. Takes the same fields as PATCH; an empty body
+        resubmits unchanged.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Changed fields
+        in: body
+        name: request
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned submission
+      tags:
+      - entities
+  /licenses/{id}/versions/{version}/retract:
+    post:
+      description: The submitter only. Withdraws a submitted or returned version.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Retract a submission
+      tags:
+      - entities
   /licenses/{id}/volumes:
     get:
       description: Gets all the volumes associated with a particular license
@@ -1072,6 +1685,44 @@ paths:
       summary: Get license volumes
       tags:
       - licenses
+    patch:
+      consumes:
+      - application/json
+      description: editor/admin only. Replaces the whole list.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Volume IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.patchLicenseVolumesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set a license's volumes
+      tags:
+      - entities
   /licenses/search:
     get:
       description: Finds licenses whose title contains the query string - backs autocomplete/picker
@@ -1148,7 +1799,69 @@ paths:
       summary: List persons
       tags:
       - persons
+    post:
+      consumes:
+      - application/json
+      description: Live for editor and admin. A submitter's create waits for review
+        while gating is on.
+      parameters:
+      - description: Record fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.pendingCreateResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Create a record
+      tags:
+      - entities
   /persons/{id}:
+    delete:
+      description: admin only. Soft delete.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Delete a record
+      tags:
+      - entities
     get:
       description: Get the details of a person from the database.
       parameters:
@@ -1172,6 +1885,527 @@ paths:
       summary: Get a person
       tags:
       - persons
+    patch:
+      consumes:
+      - application/json
+      description: Applied at once for editor and admin; a submitter's edit waits
+        for review.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changed fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Edit a record
+      tags:
+      - entities
+  /persons/{id}/restore:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Restore a deleted record
+      tags:
+      - entities
+  /persons/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
+    get:
+      description: |-
+        editor/admin only. Returns each choice to make and the token a decision must send back.
+        The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedViewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
+      tags:
+      - review
+  /persons/{id}/versions:
+    get:
+      description: Newest first. Only editor and admin see other people's unpublished
+        versions.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: object
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List versions
+      tags:
+      - entities
+  /persons/{id}/versions/{version}:
+    get:
+      description: A version the caller may not see is 404.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a version
+      tags:
+      - entities
+  /persons/{id}/versions/{version}/accept:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only. Accepts all fields, or those named.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Fields to accept
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.acceptVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Accept a version
+      tags:
+      - entities
+  /persons/{id}/versions/{version}/current:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set the current version
+      tags:
+      - entities
+  /persons/{id}/versions/{version}/outcome:
+    get:
+      description: |-
+        The submitter or an editor/admin; anyone else gets 404. The same route exists under
+        /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.outcomeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Read a submission's outcome
+      tags:
+      - review
+  /persons/{id}/versions/{version}/pull-back:
+    post:
+      description: The submitter only. The same route exists under /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Pull back a pending entry submission
+      tags:
+      - review
+  /persons/{id}/versions/{version}/reject:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Note and mode
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.rejectVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reject a version
+      tags:
+      - entities
+  /persons/{id}/versions/{version}/resubmit:
+    post:
+      consumes:
+      - application/json
+      description: The submitter only. Takes the same fields as PATCH; an empty body
+        resubmits unchanged.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Changed fields
+        in: body
+        name: request
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned submission
+      tags:
+      - entities
+  /persons/{id}/versions/{version}/retract:
+    post:
+      description: The submitter only. Withdraws a submitted or returned version.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Retract a submission
+      tags:
+      - entities
   /persons/{id}/volumes:
     get:
       description: Gets all the volumes a particular person has contributed to
@@ -1196,6 +2430,38 @@ paths:
       summary: Get person volumes
       tags:
       - persons
+  /persons/bulk:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only. Each entry succeeds or fails on its own.
+      parameters:
+      - description: Records
+        in: body
+        name: request
+        required: true
+        schema:
+          items:
+            type: object
+          type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/server.bulkCreateResult'
+              type: array
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Create many persons
+      tags:
+      - entities
   /persons/search:
     get:
       description: Finds persons whose name contains the query string - backs autocomplete/picker
@@ -1236,7 +2502,69 @@ paths:
       summary: List publishers
       tags:
       - publishers
+    post:
+      consumes:
+      - application/json
+      description: Live for editor and admin. A submitter's create waits for review
+        while gating is on.
+      parameters:
+      - description: Record fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.pendingCreateResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Create a record
+      tags:
+      - entities
   /publishers/{id}:
+    delete:
+      description: admin only. Soft delete.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Delete a record
+      tags:
+      - entities
     get:
       description: Get the details of a publisher from the database.
       parameters:
@@ -1260,6 +2588,359 @@ paths:
       summary: Get a publisher
       tags:
       - publishers
+    patch:
+      consumes:
+      - application/json
+      description: Applied at once for editor and admin; a submitter's edit waits
+        for review.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changed fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Edit a record
+      tags:
+      - entities
+  /publishers/{id}/restore:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Restore a deleted record
+      tags:
+      - entities
+  /publishers/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
+    get:
+      description: |-
+        editor/admin only. Returns each choice to make and the token a decision must send back.
+        The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedViewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
+      tags:
+      - review
+  /publishers/{id}/versions:
+    get:
+      description: Newest first. Only editor and admin see other people's unpublished
+        versions.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: object
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List versions
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}:
+    get:
+      description: A version the caller may not see is 404.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a version
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}/accept:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only. Accepts all fields, or those named.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Fields to accept
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.acceptVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Accept a version
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}/current:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set the current version
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}/outcome:
+    get:
+      description: |-
+        The submitter or an editor/admin; anyone else gets 404. The same route exists under
+        /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.outcomeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Read a submission's outcome
+      tags:
+      - review
   /publishers/{id}/versions/{version}/pull-back:
     post:
       description: The submitter only. The same route exists under /studios, /persons,
@@ -1293,6 +2974,141 @@ paths:
       summary: Pull back a pending entry submission
       tags:
       - review
+  /publishers/{id}/versions/{version}/reject:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Note and mode
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.rejectVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reject a version
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}/resubmit:
+    post:
+      consumes:
+      - application/json
+      description: The submitter only. Takes the same fields as PATCH; an empty body
+        resubmits unchanged.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Changed fields
+        in: body
+        name: request
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned submission
+      tags:
+      - entities
+  /publishers/{id}/versions/{version}/retract:
+    post:
+      description: The submitter only. Withdraws a submitted or returned version.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Retract a submission
+      tags:
+      - entities
   /publishers/{id}/volumes:
     get:
       description: Gets all the volumes associated with a particular publisher
@@ -1317,6 +3133,44 @@ paths:
       summary: Get publisher volumes
       tags:
       - publishers
+    patch:
+      consumes:
+      - application/json
+      description: editor/admin only. Replaces the whole list.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Volume IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.patchPublisherVolumesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set a publisher's volumes
+      tags:
+      - entities
   /publishers/search:
     get:
       description: Finds publishers whose name contains the query string - backs autocomplete/picker
@@ -1526,7 +3380,69 @@ paths:
       summary: List studios
       tags:
       - studios
+    post:
+      consumes:
+      - application/json
+      description: Live for editor and admin. A submitter's create waits for review
+        while gating is on.
+      parameters:
+      - description: Record fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.pendingCreateResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Create a record
+      tags:
+      - entities
   /studios/{id}:
+    delete:
+      description: admin only. Soft delete.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Delete a record
+      tags:
+      - entities
     get:
       description: Get the details of a studio from the database.
       parameters:
@@ -1550,6 +3466,527 @@ paths:
       summary: Get a studio
       tags:
       - studios
+    patch:
+      consumes:
+      - application/json
+      description: Applied at once for editor and admin; a submitter's edit waits
+        for review.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changed fields
+        in: body
+        name: request
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Edit a record
+      tags:
+      - entities
+  /studios/{id}/restore:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Restore a deleted record
+      tags:
+      - entities
+  /studios/{id}/review:
+    delete:
+      description: |-
+        editor/admin only. Refused once the record is published; entries already published
+        stay published. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Cancel an unfinished combined review
+      tags:
+      - review
+    get:
+      description: |-
+        editor/admin only. Returns each choice to make and the token a decision must send back.
+        The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedViewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: View a record's combined review
+      tags:
+      - review
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. While a review is unfinished the body is ignored and the stored
+        decision is resumed. The same route exists under /publishers, /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Decide a record's combined review
+      tags:
+      - review
+  /studios/{id}/versions:
+    get:
+      description: Newest first. Only editor and admin see other people's unpublished
+        versions.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: object
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List versions
+      tags:
+      - entities
+  /studios/{id}/versions/{version}:
+    get:
+      description: A version the caller may not see is 404.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get a version
+      tags:
+      - entities
+  /studios/{id}/versions/{version}/accept:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only. Accepts all fields, or those named.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Fields to accept
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.acceptVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Accept a version
+      tags:
+      - entities
+  /studios/{id}/versions/{version}/current:
+    post:
+      description: admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set the current version
+      tags:
+      - entities
+  /studios/{id}/versions/{version}/outcome:
+    get:
+      description: |-
+        The submitter or an editor/admin; anyone else gets 404. The same route exists under
+        /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.outcomeResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Read a submission's outcome
+      tags:
+      - review
+  /studios/{id}/versions/{version}/pull-back:
+    post:
+      description: The submitter only. The same route exists under /studios, /persons,
+        and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Submitted version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Pull back a pending entry submission
+      tags:
+      - review
+  /studios/{id}/versions/{version}/reject:
+    post:
+      consumes:
+      - application/json
+      description: editor/admin only.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Note and mode
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/server.rejectVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Reject a version
+      tags:
+      - entities
+  /studios/{id}/versions/{version}/resubmit:
+    post:
+      consumes:
+      - application/json
+      description: The submitter only. Takes the same fields as PATCH; an empty body
+        resubmits unchanged.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      - description: Changed fields
+        in: body
+        name: request
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/server.submittedVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Resubmit a returned submission
+      tags:
+      - entities
+  /studios/{id}/versions/{version}/retract:
+    post:
+      description: The submitter only. Withdraws a submitted or returned version.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.reviewVersionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Retract a submission
+      tags:
+      - entities
   /studios/{id}/volumes:
     get:
       description: Gets all the volumes associated with a particular studio
@@ -1574,6 +4011,44 @@ paths:
       summary: Get studio volumes
       tags:
       - studios
+    patch:
+      consumes:
+      - application/json
+      description: editor/admin only. Replaces the whole list.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Volume IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.patchStudioVolumesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Set a studio's volumes
+      tags:
+      - entities
   /studios/search:
     get:
       description: Finds studios whose name contains the query string - backs autocomplete/picker

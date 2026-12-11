@@ -48,6 +48,19 @@ func fetchStudioVolumeIDs(c *gin.Context, studioID string) ([]string, error) {
 // studio-owned, so this diffs the requested set against the current one and updates each
 // added/removed volume's own Studios field directly). Editor/admin only, same tier as
 // patchLicenseVolumes - this route writes to records other than the one named in the URL.
+//
+//	@Summary		Set a studio's volumes
+//	@Description	editor/admin only. Replaces the whole list.
+//	@Tags			entities
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path	string					true	"Record ID"
+//	@Param			request	body	patchStudioVolumesRequest	true	"Volume IDs"
+//	@Success		200	{object}	object
+//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		404	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/studios/{id}/volumes [patch]
 func patchStudioVolumes(c *gin.Context, store persistence.CacheStore) {
 	id := c.Param("id")
 
