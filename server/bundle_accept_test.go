@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-api/assets"
 	"github.com/sweetrpg/catalog-data.go/data"
 	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
 	"github.com/sweetrpg/catalog-objects.go/vo"
@@ -81,6 +82,43 @@ func TestBundleAcceptResumesAfterAFailureAtEachStep(t *testing.T) {
 			}
 			assertBundlePublished(t, volume, publisher, person)
 		})
+	}
+}
+
+func TestBundleResumeAfterPublicationDoesNotCopyAgain(t *testing.T) {
+	original := afterBundleStep
+	t.Cleanup(func() { afterBundleStep = original })
+	deps := newTestDeps(t, []string{authz.RoleEditor})
+	cover := "auth0-other-owner-1"
+	seedStagedAsset(t, deps, stagedCoverKind, cover, []byte("reviewed"))
+	pub, err := data.AddPendingPublisher(t.Context(), &vo.PublisherVO{Name: "Recopy Press"}, bundleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := data.AddPendingVolume(t.Context(), &vo.VolumeVO{Title: "Recopy",
+		Publishers: []*vo.PublisherVO{{ID: *pub}}}, bundleOwner, &cover, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterBundleStep = func(step string) error {
+		if step == "reject_entries" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	path := "/volumes/" + *id + "/versions/1/accept"
+	body := map[string]any{"decisions": []map[string]string{{"type": "publisher", "id": *pub, "decision": "publish"}}}
+	if rec := doPost(t, deps.Router, path, body); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failing accept = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	afterBundleStep = original
+	seedStagedAsset(t, deps, stagedCoverKind, cover, []byte("uploaded later"))
+	if rec := doPost(t, deps.Router, path, nil); rec.Code != http.StatusOK {
+		t.Fatalf("resume = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	live, _, err := assets.NewClient(deps.AssetsURL).Get(t.Context(), "", "cover", *id)
+	if err != nil || string(live) != "reviewed" {
+		t.Fatalf("live cover = %q, err = %v", live, err)
 	}
 }
 
