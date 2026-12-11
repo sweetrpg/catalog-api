@@ -204,8 +204,7 @@ func checkListedEntries(state *combinedState, choices []combinedChoice, record c
 			continue
 		}
 		for _, d := range record.Decisions {
-			// Link and credit keys contain the linked record's ID.
-			if d.Decision != catalogmodels.AcceptDecisionPublish && strings.Contains(choice.Key, d.EntryID) {
+			if d.Decision != catalogmodels.AcceptDecisionPublish && listsEntry(choice, d) {
 				return fmt.Errorf("%s %s is listed, so it must be published", d.EntryType, d.EntryID)
 			}
 		}
@@ -219,6 +218,16 @@ func planCredits(credits []catalogmodels.Credit) []creditRequest {
 		out[i] = creditRequest{PersonID: credit.PersonID, ContributionType: credit.Role}
 	}
 	return out
+}
+
+// listsEntry reports whether a link or credit item is for the decided record.
+func listsEntry(choice combinedChoice, d catalogmodels.AcceptDecision) bool {
+	if choice.Field == "credits" {
+		// A credit's key is the person ID, a NUL, and the role.
+		person, _, _ := strings.Cut(choice.Key, "\x00")
+		return d.EntryType == "person" && person == d.EntryID
+	}
+	return choice.Field == d.EntryType+"_ids" && choice.Key == d.EntryID
 }
 
 func runCombined(c *gin.Context, store persistence.CacheStore, plan *data.CombinedPlanInfo) {

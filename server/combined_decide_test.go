@@ -3,10 +3,13 @@ package server
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-data.go/data"
+	catalogmodels "github.com/sweetrpg/catalog-objects.go/models"
+	"github.com/sweetrpg/catalog-objects.go/vo"
 )
 
 func decisionFor(view combinedViewResponse, option int) combinedDecisionRequest {
@@ -95,5 +98,73 @@ func TestCombinedReviewCancelOnlyBeforePublication(t *testing.T) {
 		if rec := doRequest(t, editor, http.MethodDelete, path, nil); rec.Code != tc.want {
 			t.Fatalf("cancel after %s = %d, want %d: %s", tc.step, rec.Code, tc.want, rec.Body.String())
 		}
+	}
+}
+
+func TestListsEntryMatchesFieldTypeAndWholeID(t *testing.T) {
+	publisher := catalogmodels.AcceptDecision{EntryType: "publisher", EntryID: "abc"}
+	person := catalogmodels.AcceptDecision{EntryType: "person", EntryID: "abc"}
+	for _, tc := range []struct {
+		field, key string
+		decision   catalogmodels.AcceptDecision
+		want       bool
+	}{
+		{"publisher_ids", "abc", publisher, true},
+		{"studio_ids", "abc", publisher, false},
+		{"publisher_ids", "abcd", publisher, false},
+		{"tags", "abc", publisher, false},
+		{"credits", "abc\x00Author", person, true},
+		{"credits", "abcd\x00Author", person, false},
+	} {
+		if got := listsEntry(combinedChoice{Field: tc.field, Key: tc.key}, tc.decision); got != tc.want {
+			t.Errorf("listsEntry(%s %q, %s) = %v, want %v", tc.field, tc.key, tc.decision.EntryType, got, tc.want)
+		}
+	}
+}
+
+func TestCombinedDecisionAndCancelAreForReviewers(t *testing.T) {
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		if rec := doRequest(t, submitter, method, "/volumes/any/review", combinedDecisionRequest{}); rec.Code != http.StatusForbidden {
+			t.Fatalf("submitter %s = %d, want 403", method, rec.Code)
+		}
+	}
+}
+
+// TestCombinedDecisionPublishesAListedEntry covers entry decisions and a credit change.
+func TestCombinedDecisionPublishesAListedEntry(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Combined entry decision")
+	who, err := data.AddPendingPerson(t.Context(), &vo.PersonVO{Name: "Combined Author"}, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed, err := data.GetVolume(t.Context(), seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credits := []catalogmodels.Credit{{PersonID: *who, Role: "Author"}}
+	if _, err := data.CreateSubmittedVolumeEdit(t.Context(), seed.ID, proposed, "bob", nil, nil, &credits); err != nil {
+		t.Fatal(err)
+	}
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+	decided := func(decision string) combinedDecisionRequest {
+		req.Decisions = []entryDecision{{Type: "person", ID: *who, Decision: decision}}
+		return req
+	}
+
+	rec := doRequest(t, editor, http.MethodPost, path, decided(catalogmodels.AcceptDecisionLeaveOut))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "entry_must_publish") {
+		t.Fatalf("listed but left out = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(t, editor, http.MethodPost, path, decided(catalogmodels.AcceptDecisionPublish)); rec.Code != http.StatusOK {
+		t.Fatalf("publish = %d: %s", rec.Code, rec.Body.String())
+	}
+	if p, err := data.GetPerson(t.Context(), *who); err != nil || p == nil {
+		t.Fatalf("person not published: %v", err)
+	}
+	if n := contributionCount(t, seed.ID); n != 1 {
+		t.Fatalf("contributions = %d, want 1", n)
 	}
 }
