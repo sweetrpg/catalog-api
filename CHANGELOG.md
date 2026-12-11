@@ -1,4 +1,19 @@
 
+## 0.44.0 - 2026-12-11
+
+### Added
+- Show reviewers records that share a name
+
+
+### Documentation
+- Document the entity version and review routes
+
+
+### Fixed
+- Promote an editor's staged cover and samples after a volume create
+
+
+
 ## 0.43.0 - 2026-12-11
 
 ### Added
