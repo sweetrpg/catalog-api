@@ -29,6 +29,7 @@ var dataErrors = []struct {
 	{errBadValue, http.StatusBadRequest, "unknown_vocabulary_value"},
 	{data.ErrDraftExists, http.StatusConflict, "draft_exists"},
 	{data.ErrDraftInvalid, http.StatusConflict, "draft_invalid"},
+	{errStagedChanged, http.StatusConflict, "staged_asset_changed"},
 	{errDraftBusy, http.StatusConflict, "draft_busy"},
 }
 

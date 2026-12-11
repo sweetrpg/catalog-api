@@ -193,8 +193,16 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 	if !step("claim", nil) {
 		return
 	}
-	staged, ok := bundleStaged(c, assetsClient, submitted)
-	if !ok || !claim.renew(c) {
+	staged, err := bundleStaged(c, assetsClient, submitted)
+	if errors.Is(err, errStagedChanged) {
+		// Retrying can't succeed, and a kept plan blocks rejecting or pulling back.
+		ref := data.VersionRef{RecordID: id, Version: submitted.Version}
+		if cancelErr := data.CancelBundle(context.WithoutCancel(ctx), ref, bundle.Token); cancelErr != nil {
+			logging.Logger.Error("runBundle: cancel after a changed staged file failed", "id", id, "error", cancelErr)
+			sentry.CaptureException(cancelErr)
+		}
+	}
+	if err != nil || !claim.renew(c) {
 		return
 	}
 	if !step("copy", nil) || !step("publish_entries", publishEntries(ctx, bundle.Record, reviewer)) {
@@ -233,7 +241,7 @@ func runBundle(c *gin.Context, assetsClient *assets.Client, store persistence.Ca
 
 // bundleStaged copies the submission's staged files to their live ids. A resume after publication
 // doesn't copy again, as a staged file may have been uploaded anew since the review.
-func bundleStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO) (promotion, bool) {
+func bundleStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO) (promotion, error) {
 	if string(submitted.State) == stateSubmitted {
 		return copyStaged(c, assetsClient, submitted, nil)
 	}
@@ -241,7 +249,7 @@ func bundleStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Vol
 	if submitted.StagedCoverAssetId != nil {
 		cover = *submitted.StagedCoverAssetId
 	}
-	return newPromotion(submitted.RecordID, cover, submitted.StagedSampleAssetIds), true
+	return newPromotion(submitted.RecordID, cover, submitted.StagedSampleAssetIds), nil
 }
 
 func publishEntries(ctx context.Context, record catalogmodels.AcceptRecord, reviewer string) error {
