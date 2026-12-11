@@ -323,12 +323,20 @@ func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSess
 		if !guardEdits(c, refs, err, version) {
 			return
 		}
-		if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
+		digests, ok := checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds)
+		if !ok {
 			return
 		}
 		if changes, err = sessionChanges(sessionKey, session); err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_session")
 			return
+		}
+		// The copy keeps the returned version's digests, so replaced files need new ones.
+		if session.StagedCoverAssetId != "" {
+			changes["staged_cover_digest"] = digests.cover
+		}
+		if len(session.SampleAssetIds) > 0 {
+			changes["staged_sample_digests"] = digests.samples
 		}
 		if !checkResubmittedLinks(c, session) {
 			return

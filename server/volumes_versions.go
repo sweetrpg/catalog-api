@@ -207,8 +207,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 		return
 	}
 
-	staged, ok := copyStaged(c, assetsClient, submitted, selectedFields)
-	if !ok {
+	staged, err := copyStaged(c, assetsClient, submitted, selectedFields)
+	if err != nil {
 		return
 	}
 	if !claim.renew(c) {
@@ -248,8 +248,8 @@ func acceptVolumeVersion(c *gin.Context, assetsClient *assets.Client, store pers
 
 // copyStaged copies the staged files an accept will apply to their live ids. Staged edit-session
 // assets ride with the submission as a whole, and an unselected or conflicted image must not
-// overwrite the live file. It writes the response when ok is false.
-func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, bool) {
+// overwrite the live file. It writes the response when it returns an error.
+func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.VolumeVersionVO, fields []string) (promotion, error) {
 	id := submitted.RecordID
 	var coverID string
 	if submitted.StagedCoverAssetId != nil {
@@ -260,7 +260,7 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 		logging.Logger.Error("copyStaged: staged image check failed", "id", id, "version", submitted.Version, "error", err)
 		sentry.CaptureException(err)
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
-		return promotion{}, false
+		return promotion{}, err
 	}
 	sampleIDs := submitted.StagedSampleAssetIds
 	if !applyCover {
@@ -270,11 +270,16 @@ func copyStaged(c *gin.Context, assetsClient *assets.Client, submitted *vo.Volum
 		sampleIDs = nil
 	}
 	staged := newPromotion(id, coverID, sampleIDs)
+	staged.expect(submitted)
 	if code, err := staged.copy(c.Request.Context(), assetsClient, authz.Token(c)); err != nil {
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
-		return promotion{}, false
+		if errors.Is(err, errStagedChanged) {
+			writeDataError(c, err, http.StatusConflict, code)
+		} else {
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: code, Message: internalMessage(c, err)})
+		}
+		return promotion{}, err
 	}
-	return staged, true
+	return staged, nil
 }
 
 func publishAcceptedVolume(c *gin.Context, id string, version int, base *int) {
@@ -415,6 +420,11 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 		c.JSON(http.StatusNotFound, apiv.ErrorVO{})
 		return
 	}
+	// Ownership comes before state: anyone else falls through to the data layer's 404.
+	if submitted.SubmittedBy == userID && string(submitted.State) != stateSubmitted {
+		writeNotSubmitted(c)
+		return
+	}
 
 	existingSession, err := editSessions.Get(c.Request.Context(), sessionKey, recordTypeVolume)
 	if err != nil {
@@ -436,14 +446,15 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	if submitted.StagedCoverAssetId != nil {
 		stagedCoverAssetId = *submitted.StagedCoverAssetId
 	}
+	links, err := data.VolumeVersionLinks(c.Request.Context(), id, version)
+	if err != nil || links == nil {
+		writeDataError(c, errors.Join(err, data.ErrVersionNotFound), http.StatusInternalServerError, "query_failed")
+		return
+	}
 	now := time.Now()
 	session := editsession.Session{
-		RecordID: submitted.RecordID,
-		Fields: map[string]any{
-			"title":       submitted.Title,
-			"description": submitted.Description,
-			"notes":       submitted.Notes,
-		},
+		RecordID:           submitted.RecordID,
+		Fields:             pullBackFields(submitted, links),
 		StagedCoverAssetId: stagedCoverAssetId,
 		SampleAssetIds:     submitted.StagedSampleAssetIds,
 		CreatedAt:          now,
@@ -464,6 +475,11 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 
 	state, err := takeOutOfReview(c, id, version, reservationID)
 	if err != nil {
+		// A concurrent pull-back that won shares the session and reservation: leave both.
+		if !errors.Is(err, data.ErrVersionNotFound) && takenBack(c, id, version) {
+			writeNotSubmitted(c)
+			return
+		}
 		releasePullBack(c, reservationID)
 		// Compensate: the session was created but the source version couldn't be retracted -
 		// "creates the session and retracts the source, or does neither", same pattern as
@@ -503,7 +519,26 @@ func reservePullBack(c *gin.Context, submitted *vo.VolumeVersionVO) (reservation
 		writeDataError(c, err, http.StatusInternalServerError, "pull_back_failed")
 		return "", false
 	}
+	// The user's existing draft of this record is reused, whatever slot it holds. It isn't ours
+	// to release.
+	if draft.SlotID != slot {
+		writeDataError(c, data.ErrDraftInvalid, http.StatusConflict, "pull_back_failed")
+		return "", false
+	}
 	return draft.ID, true
+}
+
+func writeNotSubmitted(c *gin.Context) {
+	c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "wrong_state", Message: "only a submitted version can be pulled back"})
+}
+
+func takenBack(c *gin.Context, id string, version int) bool {
+	now, err := data.GetVolumeVersion(context.WithoutCancel(c.Request.Context()), id, version, roleReader(c))
+	if err != nil || now == nil {
+		return false
+	}
+	state := string(now.State)
+	return state == stateReturned || state == string(catalogmodels.VersionStateWithdrawn)
 }
 
 func releasePullBack(c *gin.Context, reservationID string) {

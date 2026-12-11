@@ -158,7 +158,8 @@ func finalizeVolumeSession(
 		return
 	}
 
-	if !checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds) {
+	digests, ok := checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds)
+	if !ok {
 		return
 	}
 
@@ -203,7 +204,7 @@ func finalizeVolumeSession(
 	var version *vo.VolumeVersionVO
 	err = submitVolume(c, session.ReservationID, volumeID, func(ctx context.Context) (string, int, error) {
 		var err error
-		version, err = data.CreateSubmittedVolumeEdit(ctx, volumeID, &updated, userID, stagedCoverAssetId,
+		version, err = data.CreateSubmittedVolumeEdit(digests.context(ctx), volumeID, &updated, userID, stagedCoverAssetId,
 			session.SampleAssetIds, submittedCredits(req))
 		if err != nil || version == nil {
 			return "", 0, err
