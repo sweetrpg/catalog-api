@@ -70,7 +70,7 @@ func getSubmissionCaps(c *gin.Context) {
 		if err != nil {
 			logging.Logger.Error("getSubmissionCaps: lookup failed", "userId", userID, "type", entityType, "error", err)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: internalMessage(c, err)})
 			return
 		}
 		if override != nil {
@@ -117,7 +117,7 @@ func setSubmissionCapOverride(c *gin.Context) {
 		if err := submissioncap.ClearOverride(c.Request.Context(), userID, req.Type); err != nil {
 			logging.Logger.Error("setSubmissionCapOverride: clear override failed", "userId", userID, "error", err)
 			sentry.CaptureException(err)
-			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "clear_failed", Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "clear_failed", Message: internalMessage(c, err)})
 			return
 		}
 		logging.Logger.Info("setSubmissionCapOverride: exit", "userId", userID, "outcome", "cleared")
@@ -128,7 +128,7 @@ func setSubmissionCapOverride(c *gin.Context) {
 	if err := submissioncap.SetOverride(c.Request.Context(), userID, req.Type, *req.Cap); err != nil {
 		logging.Logger.Error("setSubmissionCapOverride: set override failed", "userId", userID, "error", err)
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "set_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "set_failed", Message: internalMessage(c, err)})
 		return
 	}
 	logging.Logger.Info("setSubmissionCapOverride: exit", "userId", userID, "outcome", "ok", "cap", *req.Cap)

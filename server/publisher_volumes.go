@@ -56,7 +56,7 @@ func patchPublisherVolumes(c *gin.Context, store persistence.CacheStore) {
 	publisher, err := data.GetPublisher(c.Request.Context(), id)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 	if publisher == nil {
@@ -73,7 +73,7 @@ func patchPublisherVolumes(c *gin.Context, store persistence.CacheStore) {
 	currentIDs, err := fetchPublisherVolumeIDs(c, id)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 
@@ -114,7 +114,7 @@ func patchPublisherVolumes(c *gin.Context, store persistence.CacheStore) {
 	volumes, err := fetchPublisherVolumesForPatch(c, id)
 	if err != nil {
 		sentry.CaptureException(err)
-		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: internalMessage(c, err)})
 		return
 	}
 
