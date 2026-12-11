@@ -444,11 +444,7 @@ func pullBackVolumeVersion(c *gin.Context, editSessions *editsession.Store) {
 	now := time.Now()
 	session := editsession.Session{
 		RecordID: submitted.RecordID,
-		Fields: map[string]any{
-			"title":       submitted.Title,
-			"description": submitted.Description,
-			"notes":       submitted.Notes,
-		},
+		Fields:             pullBackFields(submitted),
 		StagedCoverAssetId: stagedCoverAssetId,
 		SampleAssetIds:     submitted.StagedSampleAssetIds,
 		CreatedAt:          now,
