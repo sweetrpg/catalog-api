@@ -5053,11 +5053,12 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.\ncoverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 (\"cover:\u003cid\u003e\", \"sample:\u003cid\u003e\").",
+                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.\ncoverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 (\"cover:\u003curlescaped id\u003e\", \"sample:\u003curlescaped id\u003e\").\nA credit without personId or contributionType fails for every role. If saving credits fails on a live create, the credits that may not have been saved (all requested credits when the save fails) come back as X-Missing-Credit headers on the 201 (\"\u003cpersonId\u003e:\u003curlescaped contributionType\u003e\"); the volume is still created.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
+                    "application/vnd.api+json",
                     "application/json"
                 ],
                 "tags": [
@@ -5077,29 +5078,49 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "201": {
-                        "description": "Created",
-                        "schema": {}
+                        "description": "Live volume as a JSON:API document (application/vnd.api+json): data.type, data.id, data.attributes and relationships for the volume resource. Headers: X-Missing-Credit (repeated; credits that may not have been saved, \u003cpersonId\u003e:\u003curlescaped contributionType\u003e), X-Unattached-Asset (repeated; cover:\u003curlescaped id\u003e or sample:\u003curlescaped id\u003e)",
+                        "schema": {
+                            "type": "object"
+                        }
                     },
                     "202": {
-                        "description": "Accepted",
+                        "description": "Submitted for review; body is {id, version: 1, state: submitted}",
                         "schema": {
                             "$ref": "#/definitions/server.pendingCreateResponse"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid bearer token",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "403": {
+                        "description": "Caller lacks the admin, editor, or submitter role",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Submitter-pending path only; error: draft_exists, draft_invalid, draft_busy, staged_asset_changed",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "500": {
-                        "description": "Internal Server Error",
+                        "description": "error: staged_asset_check_failed, cap_lookup_failed, query_failed, create_failed",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "503": {
-                        "description": "Service Unavailable",
+                        "description": "error: submission_gating_unset (submitter with SUBMISSION_GATING neither on nor off); authz_unavailable or user_resolution_unavailable from the auth check",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
