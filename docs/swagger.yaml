@@ -927,6 +927,73 @@ definitions:
     - VersionStatePartiallyAccepted
     - VersionStateWithdrawn
     - VersionStateReturned
+  vo.VolumeVO:
+    properties:
+      coverAssetId:
+        type: string
+      created_at:
+        description: |-
+          Audit fields are direct fields, not an embedded modelcore.AuditableVO: google/jsonapi
+          v1.0.0 skips untagged struct fields, so an embedded struct never reaches the wire.
+          Times are RFC 3339 strings, which is what catalog-web's decoder expects.
+        type: string
+      created_by:
+        type: string
+      deleted_at:
+        type: string
+      deleted_by:
+        type: string
+      description:
+        type: string
+      format:
+        type: string
+      id:
+        type: string
+      licenses:
+        items:
+          $ref: '#/definitions/vo.LicenseVO'
+        type: array
+      notes:
+        type: string
+      properties:
+        items:
+          $ref: '#/definitions/vo.PropertyVO'
+        type: array
+      publishers:
+        items:
+          $ref: '#/definitions/vo.PublisherVO'
+        type: array
+      sampleAssetIds:
+        items:
+          type: string
+        type: array
+      studios:
+        items:
+          $ref: '#/definitions/vo.StudioVO'
+        type: array
+      systemTitles:
+        additionalProperties:
+          type: string
+        description: |-
+          SystemTitles: denormalized system display names keyed by system ID. On a read it carries
+          the stored snapshot; on a write it is an advisory hint (catalog-api overwrites it from an
+          authoritative game-systems-api lookup when reachable).
+        type: object
+      systems:
+        items:
+          $ref: '#/definitions/vo.SystemVO'
+        type: array
+      tags:
+        items:
+          $ref: '#/definitions/vo.TagVO'
+        type: array
+      title:
+        type: string
+      updated_at:
+        type: string
+      updated_by:
+        type: string
+    type: object
   vo.VolumeVersionVO:
     properties:
       baseVersion:
@@ -4462,6 +4529,7 @@ paths:
       description: |-
         Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
         coverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 ("cover:<id>", "sample:<id>").
+        A credit without personId or contributionType fails for every role. Credits that could not be saved on a live create come back as X-Missing-Credit headers on the 201 ("<personId>:<urlescaped contributionType>"); the volume is still created.
       parameters:
       - description: Volume to create
         in: body
@@ -4470,25 +4538,48 @@ paths:
         schema:
           $ref: '#/definitions/server.createVolumeRequest'
       produces:
+      - application/vnd.api+json
       - application/json
       responses:
         "201":
-          description: Created
-          schema: {}
+          description: 'Live volume as a JSON:API document (application/vnd.api+json).
+            Headers: X-Missing-Credit (repeated; <personId>:<urlescaped contributionType>),
+            X-Unattached-Asset (repeated; cover:<id> or sample:<id>)'
+          schema:
+            $ref: '#/definitions/vo.VolumeVO'
         "202":
-          description: Accepted
+          description: 'Submitted for review; body is {id, version: 1, state: submitted}'
           schema:
             $ref: '#/definitions/server.pendingCreateResponse'
         "400":
-          description: Bad Request
+          description: 'error: invalid_request, invalid_staged_asset, sample_limit_exceeded
+            (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary
+            checks on pending creates only; a credit missing personId or contributionType
+            fails for every role); submission_cap_reached on pending creates only'
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "401":
+          description: Missing or invalid bearer token
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "403":
+          description: Caller lacks the admin, editor, or submitter role
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: 'Submitter-pending path only; error: draft_exists, draft_invalid,
+            draft_busy, staged_asset_changed'
           schema:
             $ref: '#/definitions/vo.ErrorVO'
         "500":
-          description: Internal Server Error
+          description: 'error: staged_asset_check_failed, cap_lookup_failed, query_failed,
+            create_failed'
           schema:
             $ref: '#/definitions/vo.ErrorVO'
         "503":
-          description: Service Unavailable
+          description: 'error: submission_gating_unset (submitter with SUBMISSION_GATING
+            neither on nor off); authz_unavailable or user_resolution_unavailable
+            from the auth check'
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Create a volume

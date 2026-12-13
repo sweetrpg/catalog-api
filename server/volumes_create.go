@@ -48,15 +48,20 @@ type createVolumeRequest struct {
 //	@Summary		Create a volume
 //	@Description	Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
 //	@Description	coverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 ("cover:<id>", "sample:<id>").
+//	@Description	A credit without personId or contributionType fails for every role. Credits that could not be saved on a live create come back as X-Missing-Credit headers on the 201 ("<personId>:<urlescaped contributionType>"); the volume is still created.
 //	@Tags			volumes
 //	@Accept			json
+//	@Produce		application/vnd.api+json
 //	@Produce		json
 //	@Param			request	body		createVolumeRequest	true	"Volume to create"
-//	@Success		201		{object}	interface{}
-//	@Success		202		{object}	pendingCreateResponse
-//	@Failure		400		{object}	apiv.ErrorVO
-//	@Failure		500		{object}	apiv.ErrorVO
-//	@Failure		503		{object}	apiv.ErrorVO
+//	@Success		201		{object}	vo.VolumeVO	"Live volume as a JSON:API document (application/vnd.api+json). Headers: X-Missing-Credit (repeated; <personId>:<urlescaped contributionType>), X-Unattached-Asset (repeated; cover:<id> or sample:<id>)"
+//	@Success		202		{object}	pendingCreateResponse	"Submitted for review; body is {id, version: 1, state: submitted}"
+//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only"
+//	@Failure		401		{object}	apiv.ErrorVO	"Missing or invalid bearer token"
+//	@Failure		403		{object}	apiv.ErrorVO	"Caller lacks the admin, editor, or submitter role"
+//	@Failure		409		{object}	apiv.ErrorVO	"Submitter-pending path only; error: draft_exists, draft_invalid, draft_busy, staged_asset_changed"
+//	@Failure		500		{object}	apiv.ErrorVO	"error: staged_asset_check_failed, cap_lookup_failed, query_failed, create_failed"
+//	@Failure		503		{object}	apiv.ErrorVO	"error: submission_gating_unset (submitter with SUBMISSION_GATING neither on nor off); authz_unavailable or user_resolution_unavailable from the auth check"
 //	@Router			/volumes [post]
 func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence.CacheStore) {
 	var req createVolumeRequest
