@@ -47,14 +47,14 @@ type createVolumeRequest struct {
 //
 //	@Summary		Create a volume
 //	@Description	Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.
-//	@Description	coverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 ("cover:<id>", "sample:<id>").
-//	@Description	A credit without personId or contributionType fails for every role. Credits that could not be saved on a live create come back as X-Missing-Credit headers on the 201 ("<personId>:<urlescaped contributionType>"); the volume is still created.
+//	@Description	coverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 ("cover:<urlescaped id>", "sample:<urlescaped id>").
+//	@Description	A credit without personId or contributionType fails for every role. If saving credits fails on a live create, the credits that may not have been saved (all requested credits when the save fails) come back as X-Missing-Credit headers on the 201 ("<personId>:<urlescaped contributionType>"); the volume is still created.
 //	@Tags			volumes
 //	@Accept			json
 //	@Produce		application/vnd.api+json
 //	@Produce		json
 //	@Param			request	body		createVolumeRequest	true	"Volume to create"
-//	@Success		201		{object}	vo.VolumeVO	"Live volume as a JSON:API document (application/vnd.api+json). Headers: X-Missing-Credit (repeated; <personId>:<urlescaped contributionType>), X-Unattached-Asset (repeated; cover:<id> or sample:<id>)"
+//	@Success		201		{object}	object	"Live volume as a JSON:API document (application/vnd.api+json): data.type, data.id, data.attributes and relationships for the volume resource. Headers: X-Missing-Credit (repeated; credits that may not have been saved, <personId>:<urlescaped contributionType>), X-Unattached-Asset (repeated; cover:<urlescaped id> or sample:<urlescaped id>)"
 //	@Success		202		{object}	pendingCreateResponse	"Submitted for review; body is {id, version: 1, state: submitted}"
 //	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only"
 //	@Failure		401		{object}	apiv.ErrorVO	"Missing or invalid bearer token"

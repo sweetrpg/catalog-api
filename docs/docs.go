@@ -5053,7 +5053,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.\ncoverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 (\"cover:\u003cid\u003e\", \"sample:\u003cid\u003e\").\nA credit without personId or contributionType fails for every role. Credits that could not be saved on a live create come back as X-Missing-Credit headers on the 201 (\"\u003cpersonId\u003e:\u003curlescaped contributionType\u003e\"); the volume is still created.",
+                "description": "Creates a new volume. editor/admin: live (201). submitter: pending review (202) when SUBMISSION_GATING is on, live when off, 503 otherwise. Title is required.\ncoverAssetId and sampleAssetIds name the caller's staged uploads. A live volume has them promoted after it is saved; any that could not be attached come back as X-Unattached-Asset headers on the 201 (\"cover:\u003curlescaped id\u003e\", \"sample:\u003curlescaped id\u003e\").\nA credit without personId or contributionType fails for every role. If saving credits fails on a live create, the credits that may not have been saved (all requested credits when the save fails) come back as X-Missing-Credit headers on the 201 (\"\u003cpersonId\u003e:\u003curlescaped contributionType\u003e\"); the volume is still created.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5078,9 +5078,9 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "201": {
-                        "description": "Live volume as a JSON:API document (application/vnd.api+json). Headers: X-Missing-Credit (repeated; \u003cpersonId\u003e:\u003curlescaped contributionType\u003e), X-Unattached-Asset (repeated; cover:\u003cid\u003e or sample:\u003cid\u003e)",
+                        "description": "Live volume as a JSON:API document (application/vnd.api+json): data.type, data.id, data.attributes and relationships for the volume resource. Headers: X-Missing-Credit (repeated; credits that may not have been saved, \u003cpersonId\u003e:\u003curlescaped contributionType\u003e), X-Unattached-Asset (repeated; cover:\u003curlescaped id\u003e or sample:\u003curlescaped id\u003e)",
                         "schema": {
-                            "$ref": "#/definitions/vo.VolumeVO"
+                            "type": "object"
                         }
                     },
                     "202": {
@@ -7528,97 +7528,6 @@ const docTemplate = `{
                 "VersionStateWithdrawn",
                 "VersionStateReturned"
             ]
-        },
-        "vo.VolumeVO": {
-            "type": "object",
-            "properties": {
-                "coverAssetId": {
-                    "type": "string"
-                },
-                "created_at": {
-                    "description": "Audit fields are direct fields, not an embedded modelcore.AuditableVO: google/jsonapi\nv1.0.0 skips untagged struct fields, so an embedded struct never reaches the wire.\nTimes are RFC 3339 strings, which is what catalog-web's decoder expects.",
-                    "type": "string"
-                },
-                "created_by": {
-                    "type": "string"
-                },
-                "deleted_at": {
-                    "type": "string"
-                },
-                "deleted_by": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "format": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "licenses": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.LicenseVO"
-                    }
-                },
-                "notes": {
-                    "type": "string"
-                },
-                "properties": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.PropertyVO"
-                    }
-                },
-                "publishers": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.PublisherVO"
-                    }
-                },
-                "sampleAssetIds": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "studios": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.StudioVO"
-                    }
-                },
-                "systemTitles": {
-                    "description": "SystemTitles: denormalized system display names keyed by system ID. On a read it carries\nthe stored snapshot; on a write it is an advisory hint (catalog-api overwrites it from an\nauthoritative game-systems-api lookup when reachable).",
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "systems": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.SystemVO"
-                    }
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/vo.TagVO"
-                    }
-                },
-                "title": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "updated_by": {
-                    "type": "string"
-                }
-            }
         },
         "vo.VolumeVersionVO": {
             "type": "object",
