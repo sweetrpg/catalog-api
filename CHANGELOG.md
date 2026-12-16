@@ -1,4 +1,12 @@
 
+## 0.44.1 - 2026-12-16
+
+### Documentation
+- Document POST /volumes responses and error codes
+- Correct POST /volumes 201 body and header notes
+
+
+
 ## 0.44.0 - 2026-12-11
 
 ### Added
