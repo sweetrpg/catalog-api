@@ -409,6 +409,19 @@ definitions:
       title:
         type: string
     type: object
+  server.pendingCountResponse:
+    properties:
+      license:
+        type: integer
+      person:
+        type: integer
+      publisher:
+        type: integer
+      studio:
+        type: integer
+      volume:
+        type: integer
+    type: object
   server.pendingCreateResponse:
     properties:
       id:
@@ -3315,6 +3328,24 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: List pending new records
+      tags:
+      - review
+  /review-queue/pending-count:
+    get:
+      description: editor/admin only. How many new records of each type await review,
+        without the records themselves.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.pendingCountResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Count pending new records
       tags:
       - review
   /review-queue/unfinished:

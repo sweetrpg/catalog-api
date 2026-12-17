@@ -154,3 +154,47 @@ func listPendingSubmissions(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, pendingListResponse{Items: items, Total: total})
 }
+
+type pendingCountResponse struct {
+	Volume    int64 `json:"volume"`
+	Publisher int64 `json:"publisher"`
+	Studio    int64 `json:"studio"`
+	Person    int64 `json:"person"`
+	License   int64 `json:"license"`
+}
+
+// Count new records awaiting review.
+//
+//	@Summary		Count pending new records
+//	@Description	editor/admin only. How many new records of each type await review, without the records themselves.
+//	@Tags			review
+//	@Produce		json
+//	@Success		200	{object}	pendingCountResponse
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/review-queue/pending-count [get]
+func countPendingSubmissions(c *gin.Context) {
+	ctx, reader := c.Request.Context(), roleReader(c)
+	var out pendingCountResponse
+	// A one-item page still reports the total across all matches.
+	counts := []struct {
+		into  *int64
+		total func() (int64, error)
+	}{
+		{&out.Volume, func() (int64, error) { _, n, err := data.ListPendingVolumes(ctx, reader, 0, 1); return n, err }},
+		{&out.Publisher, func() (int64, error) { _, n, err := data.ListPendingPublishers(ctx, reader, 0, 1); return n, err }},
+		{&out.Studio, func() (int64, error) { _, n, err := data.ListPendingStudios(ctx, reader, 0, 1); return n, err }},
+		{&out.Person, func() (int64, error) { _, n, err := data.ListPendingPersons(ctx, reader, 0, 1); return n, err }},
+		{&out.License, func() (int64, error) { _, n, err := data.ListPendingLicenses(ctx, reader, 0, 1); return n, err }},
+	}
+	for _, count := range counts {
+		n, err := count.total()
+		if err != nil {
+			logging.Logger.Error("countPendingSubmissions: query failed", "error", err)
+			sentry.CaptureException(err)
+			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: "pending submissions could not be counted"})
+			return
+		}
+		*count.into = n
+	}
+	c.JSON(http.StatusOK, out)
+}

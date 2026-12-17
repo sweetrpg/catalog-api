@@ -3384,6 +3384,32 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/pending-count": {
+            "get": {
+                "description": "editor/admin only. How many new records of each type await review, without the records themselves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Count pending new records",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingCountResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/review-queue/unfinished": {
             "get": {
                 "description": "Volume submissions whose accept or rejection holds claims, oldest first. Reviewers resume one by repeating its action, or cancel it when can_cancel is true.",
@@ -6822,6 +6848,26 @@ const docTemplate = `{
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "server.pendingCountResponse": {
+            "type": "object",
+            "properties": {
+                "license": {
+                    "type": "integer"
+                },
+                "person": {
+                    "type": "integer"
+                },
+                "publisher": {
+                    "type": "integer"
+                },
+                "studio": {
+                    "type": "integer"
+                },
+                "volume": {
+                    "type": "integer"
                 }
             }
         },
