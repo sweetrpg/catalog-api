@@ -1789,6 +1789,28 @@ paths:
       summary: Search licenses
       tags:
       - licenses
+  /my-submission-cap:
+    get:
+      description: Each type's limit, where it comes from, and the caller's slots
+        in use.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.submissionCapsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get the caller's submission caps
+      tags:
+      - users
   /my-submissions/decided:
     get:
       description: The caller's returned, rejected, withdrawn, and accepted submissions
