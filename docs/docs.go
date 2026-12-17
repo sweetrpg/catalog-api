@@ -1124,6 +1124,38 @@ const docTemplate = `{
                 }
             }
         },
+        "/my-submission-cap": {
+            "get": {
+                "description": "Each type's limit, where it comes from, and the caller's slots in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get the caller's submission caps",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionCapsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/my-submissions/decided": {
             "get": {
                 "description": "The caller's returned, rejected, withdrawn, and accepted submissions of one type, with review notes, newest first.",
