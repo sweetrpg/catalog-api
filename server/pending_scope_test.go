@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"testing"
@@ -82,7 +83,9 @@ func TestPendingListScopesSubmittersToTheirOwnRecordsForEveryType(t *testing.T) 
 	}
 }
 
-func TestPendingListShowsNothingToASubmitterWithoutAnID(t *testing.T) {
+// The role middleware refuses a caller whose profile has no user ID (503 user_resolution_unavailable)
+// before the handler runs, so nothing is listed for them.
+func TestPendingListRefusesASubmitterWithoutAnID(t *testing.T) {
 	anonymous := newTestDepsDistinctProfileID(t, []string{authz.RoleSubmitter}, "").Router
 	for kind, add := range pendingAdders {
 		t.Run(kind, func(t *testing.T) {
@@ -93,14 +96,27 @@ func TestPendingListShowsNothingToASubmitterWithoutAnID(t *testing.T) {
 
 			found, status := pendingVisible(t, anonymous, kind, *id)
 
-			if found {
-				t.Fatalf("a caller with no ID saw a pending record (status %d)", status)
+			if found || status != http.StatusServiceUnavailable {
+				t.Fatalf("found = %v, status = %d, want not found and %d", found, status, http.StatusServiceUnavailable)
 			}
-			if status == http.StatusOK {
-				return
-			}
-			if status != http.StatusInternalServerError && status != http.StatusUnauthorized && status != http.StatusForbidden {
-				t.Fatalf("status = %d, want 200 with no items or a refusal", status)
+		})
+	}
+}
+
+// Behind the middleware, the data layer is the second gate: a non-reviewer reader with no ID is refused.
+func TestPendingListsRefuseANonReviewerWithoutAnID(t *testing.T) {
+	reader := data.VersionReader{}
+	lists := map[string]func() error{
+		"volume":    func() error { _, _, err := data.ListPendingVolumes(t.Context(), reader, 0, 10); return err },
+		"publisher": func() error { _, _, err := data.ListPendingPublishers(t.Context(), reader, 0, 10); return err },
+		"studio":    func() error { _, _, err := data.ListPendingStudios(t.Context(), reader, 0, 10); return err },
+		"person":    func() error { _, _, err := data.ListPendingPersons(t.Context(), reader, 0, 10); return err },
+		"license":   func() error { _, _, err := data.ListPendingLicenses(t.Context(), reader, 0, 10); return err },
+	}
+	for kind, list := range lists {
+		t.Run(kind, func(t *testing.T) {
+			if err := list(); !errors.Is(err, data.ErrSubmitterRequired) {
+				t.Fatalf("error = %v, want ErrSubmitterRequired", err)
 			}
 		})
 	}
