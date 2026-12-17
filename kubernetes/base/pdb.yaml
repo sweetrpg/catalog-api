@@ -1,0 +1,14 @@
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+
+metadata:
+    name: api-v1
+
+spec:
+    minAvailable: 1
+    selector:
+        matchLabels:
+            app.kubernetes.io/name: catalog-api
+            app.kubernetes.io/version: v1
+            app.kubernetes.io/component: api
