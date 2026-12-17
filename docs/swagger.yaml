@@ -409,6 +409,19 @@ definitions:
       title:
         type: string
     type: object
+  server.pendingCountResponse:
+    properties:
+      license:
+        type: integer
+      person:
+        type: integer
+      publisher:
+        type: integer
+      studio:
+        type: integer
+      volume:
+        type: integer
+    type: object
   server.pendingCreateResponse:
     properties:
       id:
@@ -1776,6 +1789,28 @@ paths:
       summary: Search licenses
       tags:
       - licenses
+  /my-submission-cap:
+    get:
+      description: Each type's limit, where it comes from, and the caller's slots
+        in use.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.submissionCapsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Get the caller's submission caps
+      tags:
+      - users
   /my-submissions/decided:
     get:
       description: The caller's returned, rejected, withdrawn, and accepted submissions
@@ -3293,6 +3328,24 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: List pending new records
+      tags:
+      - review
+  /review-queue/pending-count:
+    get:
+      description: editor/admin only. How many new records of each type await review,
+        without the records themselves.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.pendingCountResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Count pending new records
       tags:
       - review
   /review-queue/unfinished:

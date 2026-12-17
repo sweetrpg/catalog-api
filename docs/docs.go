@@ -1124,6 +1124,38 @@ const docTemplate = `{
                 }
             }
         },
+        "/my-submission-cap": {
+            "get": {
+                "description": "Each type's limit, where it comes from, and the caller's slots in use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Get the caller's submission caps",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.submissionCapsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/my-submissions/decided": {
             "get": {
                 "description": "The caller's returned, rejected, withdrawn, and accepted submissions of one type, with review notes, newest first.",
@@ -3341,6 +3373,32 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/review-queue/pending-count": {
+            "get": {
+                "description": "editor/admin only. How many new records of each type await review, without the records themselves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Count pending new records",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.pendingCountResponse"
                         }
                     },
                     "500": {
@@ -6790,6 +6848,26 @@ const docTemplate = `{
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "server.pendingCountResponse": {
+            "type": "object",
+            "properties": {
+                "license": {
+                    "type": "integer"
+                },
+                "person": {
+                    "type": "integer"
+                },
+                "publisher": {
+                    "type": "integer"
+                },
+                "studio": {
+                    "type": "integer"
+                },
+                "volume": {
+                    "type": "integer"
                 }
             }
         },
