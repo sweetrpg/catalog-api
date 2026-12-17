@@ -6,6 +6,7 @@ resources:
   - configmaps.yaml
   - deployment.yaml
   - hpa.yaml
+  - pdb.yaml
   - service-account.yaml
   - service-latest.yaml
   - service.yaml
