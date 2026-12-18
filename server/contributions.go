@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/getsentry/sentry-go"
@@ -75,7 +74,6 @@ func getContribution(c *gin.Context) {
 	_, span := otel.Tracer("contributions").Start(c.Request.Context(), "get-contribution", oteltrace.WithAttributes(attribute.String("id", id)))
 	vo, err := data.GetContribution(c.Request.Context(), id)
 	span.End()
-	logging.Logger.Info(fmt.Sprintf("vo=%v", vo))
 	if err != nil {
 		sentry.CaptureException(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
