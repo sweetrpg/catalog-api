@@ -1,4 +1,17 @@
 
+## 0.45.0 - 2026-12-18
+
+### Added
+- Add GET /review-queue/pending-count
+- Add GET /my-submission-cap for the caller's slot use and limit
+
+
+### Fixed
+- Roll out without dropping traffic
+- Stop logging every listed contribution at INFO
+
+
+
 ## 0.44.1 - 2026-12-16
 
 ### Documentation
