@@ -130,6 +130,13 @@ func main() {
 			logging.Logger.Error("Error while ensuring versioning indexes", "entity", ensure.name, "error", err.Error())
 		}
 	}
+	// Contribution indexes are a lookup speed-up, so a slow or failed build is a warning, not a
+	// startup failure.
+	indexCtx, cancelIndexes := context.WithTimeout(context.Background(), 30*time.Second)
+	if err := data.EnsureContributionIndexes(indexCtx); err != nil {
+		logging.Logger.Warn("Could not ensure contribution indexes", "error", err.Error())
+	}
+	cancelIndexes()
 	if err := vocabularies.Backfill(context.Background()); err != nil {
 		logging.Logger.Error("Error while backfilling vocabularies", "error", err.Error())
 	}
