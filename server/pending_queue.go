@@ -17,9 +17,11 @@ import (
 const usedByLimit = 20
 
 type pendingReference struct {
-	Type  string `json:"type"`
-	ID    string `json:"id"`
-	State string `json:"state"`
+	Type    string `json:"type"`
+	ID      string `json:"id"`
+	State   string `json:"state"`
+	Name    string `json:"name"` // a license's title
+	Version int    `json:"version"`
 }
 
 type pendingUse struct {
@@ -43,7 +45,9 @@ type pendingListResponse struct {
 	Total int64         `json:"total"`
 }
 
-type pendingLister func(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error)
+// pendingLister lists one type's pending items; a non-empty id narrows it to that record, which
+// only volumes support.
+type pendingLister func(ctx context.Context, reader data.VersionReader, id string, start int64, limit int) ([]pendingItem, int64, error)
 
 var pendingListers = map[string]pendingLister{
 	recordTypeVolume: listPendingVolumeItems,
@@ -57,8 +61,8 @@ var pendingListers = map[string]pendingLister{
 		func(v *vo.LicenseVersionVO) (string, string) { return v.RecordID, v.Title }),
 }
 
-func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
-	versions, total, err := data.ListPendingVolumes(ctx, reader, start, limit)
+func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, id string, start int64, limit int) ([]pendingItem, int64, error) {
+	versions, total, err := pendingVolumeVersions(ctx, reader, id, start, limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -70,21 +74,43 @@ func listPendingVolumeItems(ctx context.Context, reader data.VersionReader, star
 		}
 		item := pendingItem{Record: v}
 		for _, link := range links {
-			_, state, err := entryKinds[link.Type].first(ctx, link.ID)
+			version, state, name, err := entryKinds[link.Type].firstNamed(ctx, link.ID)
 			if err != nil {
 				return nil, 0, err
 			}
-			item.References = append(item.References, pendingReference{link.Type, link.ID, state})
+			item.References = append(item.References, pendingReference{link.Type, link.ID, state, name, version})
 		}
 		items = append(items, item)
 	}
 	return items, total, nil
 }
 
+// pendingVolumeVersions pages the pending new volumes, or with an id returns that record's
+// pending new version if the reader may see one.
+func pendingVolumeVersions(ctx context.Context, reader data.VersionReader, id string, start int64, limit int) ([]*vo.VolumeVersionVO, int64, error) {
+	if id == "" {
+		return data.ListPendingVolumes(ctx, reader, start, limit)
+	}
+	if !reader.Reviewer && reader.UserID == "" {
+		return nil, 0, data.ErrSubmitterRequired
+	}
+	versions, err := data.ListVolumeVersions(ctx, id, reader)
+	if err != nil {
+		return nil, 0, err
+	}
+	// The reader scope already limits a non-reviewer to published versions and their own.
+	for _, v := range versions { // newest first
+		if v.State == vo.VersionStateSubmitted && v.BaseVersion == nil {
+			return []*vo.VolumeVersionVO{v}, 1, nil
+		}
+	}
+	return nil, 0, nil
+}
+
 func listPendingEntries[V any](kind string,
 	list func(context.Context, data.VersionReader, int64, int) ([]*V, int64, error),
 	identify func(*V) (recordID, name string)) pendingLister {
-	return func(ctx context.Context, reader data.VersionReader, start int64, limit int) ([]pendingItem, int64, error) {
+	return func(ctx context.Context, reader data.VersionReader, _ string, start int64, limit int) ([]pendingItem, int64, error) {
 		versions, total, err := list(ctx, reader, start, limit)
 		if err != nil {
 			return nil, 0, err
@@ -130,6 +156,7 @@ func duplicatesOf(ctx context.Context, reader data.VersionReader, kind, recordID
 //	@Tags			review
 //	@Produce		json
 //	@Param			type	query		string	true	"volume, publisher, studio, person, or license"
+//	@Param			id		query		string	false	"Return only this volume record's pending submission (type=volume)"
 //	@Param			start	query		int		false	"Offset"
 //	@Param			limit	query		int		false	"Page size"
 //	@Success		200		{object}	pendingListResponse
@@ -144,7 +171,12 @@ func listPendingSubmissions(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "a known type and numeric start and limit are required"})
 		return
 	}
-	items, total, err := list(c.Request.Context(), roleReader(c), start, limit)
+	id := c.Query("id")
+	if id != "" && c.Query("type") != recordTypeVolume {
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "id is only supported for type=volume"})
+		return
+	}
+	items, total, err := list(c.Request.Context(), roleReader(c), id, start, limit)
 	if err != nil {
 		// The caller may be a submitter, so the error stays in the log.
 		logging.Logger.Error("listPendingSubmissions: query failed", "type", c.Query("type"), "error", err)
