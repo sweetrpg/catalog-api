@@ -79,3 +79,54 @@ func TestPendingListShowsASubmitterOnlyTheirOwnUses(t *testing.T) {
 		t.Fatalf("volume item = %+v, found = %v", item, ok)
 	}
 }
+
+func TestPendingReferencesCarryTheEntrysNameAndVersion(t *testing.T) {
+	volume, publisher, _ := seedBundle(t)
+
+	item, ok := findPending(listPending(t, []string{authz.RoleEditor}, "volume").Items, volume)
+
+	if !ok {
+		t.Fatal("pending volume not listed")
+	}
+	for _, ref := range item.References {
+		if ref.ID == publisher && (ref.Name != "Bundle Press" || ref.Version < 1) {
+			t.Fatalf("publisher reference = %+v, want name Bundle Press and a version", ref)
+		}
+	}
+}
+
+func TestPendingListNarrowsAVolumeToTheGivenID(t *testing.T) {
+	volume, publisher, _ := seedBundle(t)
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+
+	rec := doGet(t, editor, "/review-queue/pending?type=volume&id="+volume)
+
+	var out pendingListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, err = %v: %s", rec.Code, err, rec.Body.String())
+	}
+	if _, ok := findPending(out.Items, volume); !ok || len(out.Items) != 1 || out.Total != 1 {
+		t.Fatalf("items = %d, total = %d, found = %v", len(out.Items), out.Total, ok)
+	}
+	if len(out.Items[0].References) == 0 || out.Items[0].References[0].ID != publisher {
+		t.Fatalf("references = %+v", out.Items[0].References)
+	}
+}
+
+func TestPendingIDFilterHidesAnotherUsersVolumeFromSubmitters(t *testing.T) {
+	volume, _, _ := seedBundle(t)
+
+	rec := doGet(t, newTestRouter(t, []string{authz.RoleSubmitter}), "/review-queue/pending?type=volume&id="+volume)
+
+	var out pendingListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK || len(out.Items) != 0 {
+		t.Fatalf("status = %d, items = %d, err = %v", rec.Code, len(out.Items), err)
+	}
+}
+
+func TestPendingIDFilterIsOnlyForVolumes(t *testing.T) {
+	rec := doGet(t, newTestRouter(t, []string{authz.RoleEditor}), "/review-queue/pending?type=publisher&id=anything")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+}

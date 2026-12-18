@@ -1,4 +1,12 @@
 
+## 0.46.0 - 2026-12-18
+
+### Added
+- Ensure contribution indexes at startup
+- Name and version on pending references, id filter for pending volumes
+
+
+
 ## 0.45.0 - 2026-12-18
 
 ### Added
