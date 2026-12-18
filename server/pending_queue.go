@@ -20,7 +20,7 @@ type pendingReference struct {
 	Type    string `json:"type"`
 	ID      string `json:"id"`
 	State   string `json:"state"`
-	Name    string `json:"name"` // a license's title
+	Name    string `json:"name"` // the entry's name; a license's title
 	Version int    `json:"version"`
 }
 
