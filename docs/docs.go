@@ -3350,6 +3350,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "Return only this volume record's pending submission (type=volume)",
+                        "name": "id",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Offset",
                         "name": "start",
@@ -6934,11 +6940,18 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "name": {
+                    "description": "a license's title",
+                    "type": "string"
+                },
                 "state": {
                     "type": "string"
                 },
                 "type": {
                     "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

@@ -466,10 +466,15 @@ definitions:
     properties:
       id:
         type: string
+      name:
+        description: a license's title
+        type: string
       state:
         type: string
       type:
         type: string
+      version:
+        type: integer
     type: object
   server.pendingStagedAssetsResponse:
     properties:
@@ -3303,6 +3308,10 @@ paths:
         in: query
         name: type
         required: true
+        type: string
+      - description: Return only this volume record's pending submission (type=volume)
+        in: query
+        name: id
         type: string
       - description: Offset
         in: query
