@@ -19,6 +19,9 @@ func setupSubmissionCapHandlers(g *gin.Engine, authzClient *authz.Client) {
 	adminOnly := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin)
 	g.PUT("/users/:userId/submission-cap", adminOnly, setSubmissionCapOverride)
 	g.GET("/users/:userId/submission-cap", adminOnly, getSubmissionCaps)
+
+	writeRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor, authz.RoleSubmitter)
+	g.GET("/my-submission-cap", writeRoles, privateResponse, getMySubmissionCaps)
 }
 
 // setSubmissionCapRequest's Cap is a pointer so an absent/null value (clear the override) is
@@ -58,7 +61,29 @@ type submissionCapsResponse struct {
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/users/{userId}/submission-cap [get]
 func getSubmissionCaps(c *gin.Context) {
-	userID := c.Param("userId")
+	respondSubmissionCaps(c, c.Param("userId"))
+}
+
+// Show the caller's own submission caps and slots in use.
+//
+//	@Summary		Get the caller's submission caps
+//	@Description	Each type's limit, where it comes from, and the caller's slots in use.
+//	@Tags			users
+//	@Produce		json
+//	@Success		200	{object}	submissionCapsResponse
+//	@Failure		401	{object}	apiv.ErrorVO
+//	@Failure		500	{object}	apiv.ErrorVO
+//	@Router			/my-submission-cap [get]
+func getMySubmissionCaps(c *gin.Context) {
+	userID := authz.Viewer(c)
+	if userID == "" {
+		c.JSON(http.StatusUnauthorized, apiv.ErrorVO{Error: "unauthorized", Message: "sign in to see your submission cap"})
+		return
+	}
+	respondSubmissionCaps(c, userID)
+}
+
+func respondSubmissionCaps(c *gin.Context, userID string) {
 	ctx := c.Request.Context()
 	out := submissionCapsResponse{UserID: userID}
 	for _, entityType := range submissioncap.Types {
@@ -68,7 +93,7 @@ func getSubmissionCaps(c *gin.Context) {
 			usage.InUse, err = data.CountSlots(ctx, entityType, userID)
 		}
 		if err != nil {
-			logging.Logger.Error("getSubmissionCaps: lookup failed", "userId", userID, "type", entityType, "error", err)
+			logging.Logger.Error("submission caps: lookup failed", "userId", userID, "type", entityType, "error", err)
 			sentry.CaptureException(err)
 			c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "cap_lookup_failed", Message: internalMessage(c, err)})
 			return

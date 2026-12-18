@@ -45,7 +45,6 @@ func listContributions(c *gin.Context) {
 	span := tracing.BuildSpanWithParams(c.Request.Context(), "contributions", "list-contributions", params)
 	vos, err := data.QueryContributions(c.Request.Context(), params)
 	span.End()
-	logging.Logger.Info(fmt.Sprintf("vos=%v", vos))
 	if err != nil {
 		sentry.CaptureException(err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": internalMessage(c, err)})
