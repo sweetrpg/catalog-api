@@ -14,6 +14,14 @@ import (
 // 45 s terminationGracePeriodSeconds, which already spends 10 s in the preStop sleep.
 const shutdownTimeout = 25 * time.Second
 
+// readHeaderTimeout bounds how long a client may take to send its request headers.
+const readHeaderTimeout = 10 * time.Second
+
+// newServer wraps handler in the service's http.Server settings.
+func newServer(handler http.Handler) *http.Server {
+	return &http.Server{Handler: handler, ReadHeaderTimeout: readHeaderTimeout}
+}
+
 // serve runs srv on ln until ctx is cancelled (SIGTERM or SIGINT in main), then stops accepting
 // connections and waits up to timeout for in-flight requests to finish. It returns nil on a
 // clean drain, so main can return and run its deferred cleanup.
