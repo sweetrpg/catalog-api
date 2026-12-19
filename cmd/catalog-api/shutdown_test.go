@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 )
@@ -93,5 +94,34 @@ func TestShutdownGivesUpAfterTheTimeout(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("serve() did not return after the drain timeout")
+	}
+}
+
+func TestServerClosesAConnectionThatNeverFinishesItsHeaders(t *testing.T) {
+	srv := newServer(http.NotFoundHandler())
+	if srv.ReadHeaderTimeout <= 0 {
+		t.Fatal("newServer sets no ReadHeaderTimeout")
+	}
+	srv.ReadHeaderTimeout = 100 * time.Millisecond
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = serve(ctx, srv, ln, time.Second) }()
+
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_, _ = conn.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\n")) // headers never end
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+
+	if _, err := io.ReadAll(conn); err != nil && !os.IsTimeout(err) {
+		return // the server reset the connection
+	} else if os.IsTimeout(err) {
+		t.Fatal("the server kept a half-sent request open past ReadHeaderTimeout")
 	}
 }
