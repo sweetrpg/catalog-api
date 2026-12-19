@@ -6941,7 +6941,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "description": "a license's title",
+                    "description": "the entry's name; a license's title",
                     "type": "string"
                 },
                 "state": {
