@@ -130,3 +130,34 @@ func TestPendingIDFilterIsOnlyForVolumes(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 }
+
+func TestPendingIDFilterShowsASubmitterTheirOwnVolume(t *testing.T) {
+	id, err := data.AddPendingVolume(t.Context(), &vo.VolumeVO{Title: "Mine By ID"}, "auth0|test-reviewer", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doGet(t, newTestRouter(t, []string{authz.RoleSubmitter}), "/review-queue/pending?type=volume&id="+*id)
+
+	var out pendingListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, err = %v", rec.Code, err)
+	}
+	if _, ok := findPending(out.Items, *id); !ok || out.Total != 1 {
+		t.Fatalf("items = %d, total = %d, found = %v", len(out.Items), out.Total, ok)
+	}
+}
+
+func TestPendingIDFilterReturnsNothingForAnUnknownOrMalformedID(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	for _, id := range []string{"6a9b5c316f9a9834197cffff", "not-an-object-id", "%24ne"} {
+		t.Run(id, func(t *testing.T) {
+			rec := doGet(t, editor, "/review-queue/pending?type=volume&id="+id)
+
+			var out pendingListResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK || len(out.Items) != 0 || out.Total != 0 {
+				t.Fatalf("status = %d, items = %d, total = %d, err = %v", rec.Code, len(out.Items), out.Total, err)
+			}
+		})
+	}
+}
