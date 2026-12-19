@@ -37,9 +37,15 @@ var pendingAdders = map[string]func(ctx context.Context, owner string) (*string,
 // database with many pending records can't hide the one being looked for.
 func pendingVisible(t *testing.T, r *gin.Engine, kind, id string) (found bool, status int) {
 	t.Helper()
+	return pendingVisibleWith(t, r, kind, "", id)
+}
+
+// pendingVisibleWith is pendingVisible with extra query parameters, such as "&owner=me".
+func pendingVisibleWith(t *testing.T, r *gin.Engine, kind, extra, id string) (found bool, status int) {
+	t.Helper()
 	const page = 200
 	for start := 0; ; start += page {
-		rec := doGet(t, r, "/review-queue/pending?type="+kind+"&limit="+strconv.Itoa(page)+"&start="+strconv.Itoa(start))
+		rec := doGet(t, r, "/review-queue/pending?type="+kind+extra+"&limit="+strconv.Itoa(page)+"&start="+strconv.Itoa(start))
 		if rec.Code != http.StatusOK {
 			return false, rec.Code
 		}
@@ -119,5 +125,64 @@ func TestPendingListsRefuseANonReviewerWithoutAnID(t *testing.T) {
 				t.Fatalf("error = %v, want ErrSubmitterRequired", err)
 			}
 		})
+	}
+}
+
+func pendingTotal(t *testing.T, r *gin.Engine, kind, extra string) int64 {
+	t.Helper()
+	rec := doGet(t, r, "/review-queue/pending?type="+kind+extra+"&limit=1")
+	var out pendingListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, err = %v: %s", rec.Code, err, rec.Body.String())
+	}
+	return out.Total
+}
+
+func TestPendingOwnerMeNarrowsAReviewerToTheirOwnRecords(t *testing.T) {
+	const me = "auth0|test-reviewer"
+	for kind, add := range pendingAdders {
+		t.Run(kind, func(t *testing.T) {
+			mine, err := add(t.Context(), me)
+			if err != nil {
+				t.Fatal(err)
+			}
+			theirs, err := add(t.Context(), "auth0|scope-other-owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			editor := newTestRouter(t, []string{authz.RoleEditor})
+
+			if ok, _ := pendingVisibleWith(t, editor, kind, "&owner=me", *mine); !ok {
+				t.Error("owner=me did not list the reviewer's own record")
+			}
+			if ok, _ := pendingVisibleWith(t, editor, kind, "&owner=me", *theirs); ok {
+				t.Error("owner=me listed another user's record")
+			}
+			if ok, _ := pendingVisible(t, editor, kind, *theirs); !ok {
+				t.Error("without owner the reviewer should still see every submitter")
+			}
+			own, all := pendingTotal(t, editor, kind, "&owner=me"), pendingTotal(t, editor, kind, "")
+			if own < 1 || own >= all {
+				t.Errorf("totals: owner=me %d, all %d; want 1 <= own < all", own, all)
+			}
+		})
+	}
+}
+
+func TestPendingOwnerMeIsANoOpForASubmitter(t *testing.T) {
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	for kind := range pendingAdders {
+		t.Run(kind, func(t *testing.T) {
+			if own, all := pendingTotal(t, submitter, kind, "&owner=me"), pendingTotal(t, submitter, kind, ""); own != all {
+				t.Errorf("owner=me total %d, plain total %d; a submitter is already own-only", own, all)
+			}
+		})
+	}
+}
+
+func TestPendingOwnerRejectsOtherValues(t *testing.T) {
+	rec := doGet(t, newTestRouter(t, []string{authz.RoleEditor}), "/review-queue/pending?type=volume&owner=everyone")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 }

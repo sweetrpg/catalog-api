@@ -3356,6 +3356,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "me: only the caller's own submissions, with a matching total (already the case for a submitter)",
+                        "name": "owner",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Offset",
                         "name": "start",
