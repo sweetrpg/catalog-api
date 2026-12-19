@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -68,7 +71,7 @@ func main() {
 
 	logging.Init()
 
-	setupSentry()
+	defer setupSentry()()
 
 	ff := featureflags.New(constants.ServiceName)
 
@@ -172,7 +175,20 @@ func main() {
 	stopSystemSync := startSystemSync(cache, redisPool)
 	defer stopSystemSync()
 
-	_ = r.Run(util.GetEnv(apiconstants.BIND_ADDRESS, ":8000"))
+	// SIGTERM starts a graceful shutdown; returning from main then runs the deferred cleanup
+	// above (Sentry flush, tracing, database, Redis, event publisher).
+	ctx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stopSignals()
+	addr := util.GetEnv(apiconstants.BIND_ADDRESS, ":8000")
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		logging.Logger.Error("Failed to listen", "address", addr, "error", err.Error())
+		return
+	}
+	logging.Logger.Info("Listening", "address", addr)
+	if err := serve(ctx, &http.Server{Handler: r}, ln, shutdownTimeout); err != nil {
+		logging.Logger.Error("Server stopped with an error", "error", err.Error())
+	}
 }
 
 func setupSwagger(r *gin.Engine) {
@@ -204,7 +220,9 @@ func setupCORS(r *gin.Engine) {
 	}))
 }
 
-func setupSentry() {
+// setupSentry initializes Sentry when a DSN is set and returns the function that flushes it,
+// which main defers so queued events are sent on exit.
+func setupSentry() func() {
 	logging.Logger.Info("Setting up Sentry...")
 
 	sentryDsn, found := os.LookupEnv(apiconstants.SENTRY_DSN)
@@ -228,11 +246,12 @@ func setupSentry() {
 		if err != nil {
 			logging.Logger.Error("Error while trying to initialize Sentry", "error", err.Error())
 		}
-		defer func() {
+		return func() {
 			log.Print("Flushing Sentry...")
 			sentry.Flush(2 * time.Second)
-		}()
+		}
 	}
+	return func() {}
 }
 
 // setupProfiling starts continuous profiling only when the profiling-enabled
