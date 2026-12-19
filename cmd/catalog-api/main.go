@@ -67,6 +67,13 @@ const cacheRedisTimeout = 500 * time.Millisecond
 // @license.name MIT
 // @license.url https://mit-license.org/
 func main() {
+	// run's deferred cleanup (Sentry flush, database, pools) has finished before this exits.
+	os.Exit(run())
+}
+
+// run starts the service and returns the process exit code: 0 after a clean shutdown, 1 when
+// the listener can't start or the server stops with an error, including a drain that times out.
+func run() int {
 	_ = godotenv.Load(".env")
 
 	logging.Init()
@@ -183,12 +190,16 @@ func main() {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		logging.Logger.Error("Failed to listen", "address", addr, "error", err.Error())
-		return
+		return 1
 	}
 	logging.Logger.Info("Listening", "address", addr)
-	if err := serve(ctx, &http.Server{Handler: r}, ln, shutdownTimeout); err != nil {
+	// ReadHeaderTimeout bounds slow-header clients; the drain on shutdown is serve's timeout.
+	srv := newServer(r)
+	if err := serve(ctx, srv, ln, shutdownTimeout); err != nil {
 		logging.Logger.Error("Server stopped with an error", "error", err.Error())
+		return 1
 	}
+	return 0
 }
 
 func setupSwagger(r *gin.Engine) {
