@@ -3313,6 +3313,11 @@ paths:
         in: query
         name: id
         type: string
+      - description: 'me: only the caller''s own submissions, with a matching total
+          (already the case for a submitter)'
+        in: query
+        name: owner
+        type: string
       - description: Offset
         in: query
         name: start
