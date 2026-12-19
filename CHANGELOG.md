@@ -1,4 +1,11 @@
 
+## 0.46.1 - 2026-12-19
+
+### Fixed
+- Shut down gracefully on SIGTERM
+
+
+
 ## 0.46.0 - 2026-12-18
 
 ### Added
