@@ -467,7 +467,7 @@ definitions:
       id:
         type: string
       name:
-        description: a license's title
+        description: the entry's name; a license's title
         type: string
       state:
         type: string
@@ -3312,6 +3312,11 @@ paths:
       - description: Return only this volume record's pending submission (type=volume)
         in: query
         name: id
+        type: string
+      - description: 'me: only the caller''s own submissions, with a matching total
+          (already the case for a submitter)'
+        in: query
+        name: owner
         type: string
       - description: Offset
         in: query

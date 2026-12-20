@@ -20,7 +20,7 @@ type pendingReference struct {
 	Type    string `json:"type"`
 	ID      string `json:"id"`
 	State   string `json:"state"`
-	Name    string `json:"name"` // a license's title
+	Name    string `json:"name"` // the entry's name; a license's title
 	Version int    `json:"version"`
 }
 
@@ -157,6 +157,7 @@ func duplicatesOf(ctx context.Context, reader data.VersionReader, kind, recordID
 //	@Produce		json
 //	@Param			type	query		string	true	"volume, publisher, studio, person, or license"
 //	@Param			id		query		string	false	"Return only this volume record's pending submission (type=volume)"
+//	@Param			owner	query		string	false	"me: only the caller's own submissions, with a matching total (already the case for a submitter)"
 //	@Param			start	query		int		false	"Offset"
 //	@Param			limit	query		int		false	"Page size"
 //	@Success		200		{object}	pendingListResponse
@@ -176,7 +177,18 @@ func listPendingSubmissions(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "id is only supported for type=volume"})
 		return
 	}
-	items, total, err := list(c.Request.Context(), roleReader(c), id, start, limit)
+	reader := roleReader(c)
+	switch c.Query("owner") {
+	case "":
+	case "me":
+		// A non-reviewer reader is scoped to the caller's own submissions; duplicates, which only
+		// reviewers see, are left out of an own-only list.
+		reader.Reviewer = false
+	default:
+		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "owner can only be me"})
+		return
+	}
+	items, total, err := list(c.Request.Context(), reader, id, start, limit)
 	if err != nil {
 		// The caller may be a submitter, so the error stays in the log.
 		logging.Logger.Error("listPendingSubmissions: query failed", "type", c.Query("type"), "error", err)
