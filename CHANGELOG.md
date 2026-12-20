@@ -1,4 +1,15 @@
 
+## 0.47.0 - 2026-12-20
+
+### Added
+- Owner=me filter on the pending queue
+
+
+### Fixed
+- Exit non-zero when serving fails and bound header reads
+
+
+
 ## 0.46.1 - 2026-12-19
 
 ### Fixed
