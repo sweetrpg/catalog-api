@@ -1013,6 +1013,9 @@ definitions:
         type: string
       submittedBy:
         type: string
+      submittedByName:
+        description: 'SubmittedByName: see VersionLifecycleVO.'
+        type: string
       systemTitles:
         additionalProperties:
           type: string

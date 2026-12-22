@@ -14,6 +14,7 @@ func SetupHandlers(g *gin.Engine, cache persistence.CacheStore, ttls cachettl.Co
 	// Must precede route registration: gin applies middleware only to routes added after it.
 	g.Use(events.PublishBudget())
 	g.Use(redactIdentity(authzClient))
+	g.Use(submitterContext())
 	setupCombinedReviewHandlers(g, cache, authzClient, assetsClient)
 	setupContributionHandlers(g, cache, ttls)
 	setupLicenseHandlers(g, cache, ttls, authzClient, eventPublisher)

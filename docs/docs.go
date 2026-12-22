@@ -7721,6 +7721,10 @@ const docTemplate = `{
                 "submittedBy": {
                     "type": "string"
                 },
+                "submittedByName": {
+                    "description": "SubmittedByName: see VersionLifecycleVO.",
+                    "type": "string"
+                },
                 "systemTitles": {
                     "description": "SystemTitles: denormalized system display names keyed by system ID - see VolumeVO.",
                     "type": "object",

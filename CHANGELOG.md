@@ -1,4 +1,11 @@
 
+## 0.48.0 - 2026-12-22
+
+### Added
+- Show the submitter's profile name to reviewers and the owner
+
+
+
 ## 0.47.1 - 2026-12-22
 
 ### Fixed
