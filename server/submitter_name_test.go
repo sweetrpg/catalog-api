@@ -19,9 +19,16 @@ import (
 // with the same submitter-context middleware SetupHandlers installs.
 func newNamedRouter(t *testing.T, role, userID, name string) *gin.Engine {
 	t.Helper()
+	profile := map[string]string{"user_id": userID, "name": name}
+	return newRouterWithProfile(t, role, userID, func(w http.ResponseWriter) { _ = json.NewEncoder(w).Encode(profile) })
+}
+
+// newRouterWithProfile is newNamedRouter with the /profile answer under the test's control.
+func newRouterWithProfile(t *testing.T, role, userID string, profile func(http.ResponseWriter)) *gin.Engine {
+	t.Helper()
 	authAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/profile" {
-			_ = json.NewEncoder(w).Encode(map[string]string{"user_id": userID, "name": name})
+			profile(w)
 			return
 		}
 		_ = json.NewEncoder(w).Encode(authz.CheckResponse{Allowed: true, Roles: []string{role}, Sub: userID})
@@ -101,8 +108,14 @@ func TestSubmittedByNameIsHiddenOnTheVersionReadsOfAnotherSubmitter(t *testing.T
 	other := doGet(t, newNamedRouter(t, authz.RoleSubmitter, "auth0|name-api-other-2", "Mallory"), "/publishers/"+created.ID+"/versions/1")
 	owner := doGet(t, newNamedRouter(t, authz.RoleSubmitter, "auth0|name-api-owner-2", "Ada Lovelace"), "/publishers/"+created.ID+"/versions/1")
 
-	if body := other.Body.String(); other.Code == http.StatusOK && strings.Contains(body, "Ada Lovelace") {
-		t.Fatalf("another submitter was shown the name: %s", body)
+	switch other.Code {
+	case http.StatusOK:
+		if strings.Contains(other.Body.String(), "Ada Lovelace") || strings.Contains(other.Body.String(), "submittedByName") {
+			t.Fatalf("another submitter was shown the name: %s", other.Body.String())
+		}
+	case http.StatusNotFound, http.StatusForbidden:
+	default:
+		t.Fatalf("another submitter's version read = %d, want 200 without the name, 403 or 404: %s", other.Code, other.Body.String())
 	}
 	if owner.Code != http.StatusOK || !strings.Contains(owner.Body.String(), "Ada Lovelace") {
 		t.Fatalf("owner version read = %d %s; want their own name", owner.Code, owner.Body.String())
@@ -135,7 +148,66 @@ func TestOnlyReviewersCanDecideAndOnlyTheOwnerCanRetract(t *testing.T) {
 	if got := doPost(t, submitter, version+"/reject", map[string]any{"mode": "return"}); got.Code != http.StatusForbidden {
 		t.Errorf("a submitter rejecting = %d, want %d", got.Code, http.StatusForbidden)
 	}
-	if got := doPost(t, other, version+"/pull-back", nil); got.Code == http.StatusOK {
-		t.Errorf("another submitter pulled back a submission that isn't theirs: %s", got.Body.String())
+	got := doPost(t, other, version+"/pull-back", nil)
+	if got.Code != http.StatusNotFound && got.Code != http.StatusForbidden {
+		t.Errorf("another submitter pulling back = %d, want 403 or 404: %s", got.Code, got.Body.String())
+	}
+	if _, listed := pendingName(t, submitter, created.ID); !listed {
+		t.Error("the submission is no longer pending after another submitter's pull-back")
+	}
+}
+
+func TestAProfileWithoutANameStillSubmitsAndOmitsIt(t *testing.T) {
+	t.Setenv("SUBMISSION_GATING", "on")
+	t.Setenv("SUBMISSION_CAP_DEFAULT_PUBLISHER", "100000")
+	const owner = "auth0|name-api-noname"
+	router := newRouterWithProfile(t, authz.RoleSubmitter, owner, func(w http.ResponseWriter) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"user_id": owner})
+	})
+
+	rec := doPost(t, router, "/publishers", map[string]any{"name": "No Name Press"})
+
+	var created pendingCreateResponse
+	decodeBody(t, rec, &created)
+	reviewer := newNamedRouter(t, authz.RoleEditor, "auth0|name-api-reviewer-2", "Reviewer")
+	if name, listed := pendingName(t, reviewer, created.ID); !listed || name != "" {
+		t.Fatalf("listed = %v, name = %q; want listed with no name", listed, name)
+	}
+}
+
+func TestAFailingProfileLookupStillRefusesTheWrite(t *testing.T) {
+	t.Setenv("SUBMISSION_GATING", "on")
+	router := newRouterWithProfile(t, authz.RoleSubmitter, "auth0|name-api-down", func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+
+	rec := doPost(t, router, "/publishers", map[string]any{"name": "Never Created"})
+
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "user_resolution_unavailable") {
+		t.Fatalf("status = %d, body = %s; want 503 user_resolution_unavailable", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDecidedSubmissionsShowTheirNameToTheOwnerOnly(t *testing.T) {
+	t.Setenv("SUBMISSION_GATING", "on")
+	t.Setenv("SUBMISSION_CAP_DEFAULT_PUBLISHER", "100000")
+	const owner = "auth0|name-api-decided-owner"
+	submitter := newNamedRouter(t, authz.RoleSubmitter, owner, "Ada Lovelace")
+	rec := doPost(t, submitter, "/publishers", map[string]any{"name": "Decided Press"})
+	var created pendingCreateResponse
+	decodeBody(t, rec, &created)
+	editor := newNamedRouter(t, authz.RoleEditor, "auth0|name-api-reviewer-3", "Reviewer")
+	if got := doPost(t, editor, "/publishers/"+created.ID+"/versions/1/reject", map[string]any{"mode": "return", "note": "more please"}); got.Code != http.StatusOK {
+		t.Fatalf("return = %d %s", got.Code, got.Body.String())
+	}
+
+	own := doGet(t, submitter, "/my-submissions/decided?type=publisher&limit=200")
+	other := doGet(t, newNamedRouter(t, authz.RoleSubmitter, "auth0|name-api-decided-other", "Mallory"), "/my-submissions/decided?type=publisher&limit=200")
+
+	if own.Code != http.StatusOK || !strings.Contains(own.Body.String(), created.ID) || !strings.Contains(own.Body.String(), "Ada Lovelace") {
+		t.Fatalf("owner decided list = %d %s; want the record with their name", own.Code, own.Body.String())
+	}
+	if other.Code != http.StatusOK || strings.Contains(other.Body.String(), created.ID) || strings.Contains(other.Body.String(), "Ada Lovelace") {
+		t.Fatalf("another submitter's decided list = %d %s; want none of it", other.Code, other.Body.String())
 	}
 }
