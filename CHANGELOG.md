@@ -1,4 +1,12 @@
 
+## 0.47.1 - 2026-12-22
+
+### Fixed
+- Count pending submissions without reading records
+- Bump catalog-data.go to v0.31.0 for counts-only pending count
+
+
+
 ## 0.47.0 - 2026-12-20
 
 ### Added
