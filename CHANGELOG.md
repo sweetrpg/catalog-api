@@ -1,4 +1,11 @@
 
+## 0.52.0 - 2026-12-24
+
+### Added
+- Return when a draft was last saved
+
+
+
 ## 0.51.0 - 2026-12-24
 
 ### Added
