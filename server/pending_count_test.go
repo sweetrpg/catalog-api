@@ -56,3 +56,25 @@ func TestPendingCountIsClosedToSubmitters(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
 	}
 }
+
+func TestPendingCountEditsMatchEachEditsQueueTotal(t *testing.T) {
+	seed := seedVolume(t, "Edits Counted")
+	submitTitle(t, seed.ID, "Edits Counted B", "countsubmitter")
+	editor := []string{authz.RoleEditor}
+
+	got := pendingCounts(t, editor).Edits
+
+	if got.Volume < 1 {
+		t.Fatalf("edits.volume = %d, want at least 1", got.Volume)
+	}
+	want := map[string]int64{"volume": got.Volume, "publisher": got.Publisher, "studio": got.Studio, "person": got.Person, "license": got.License}
+	for kind, count := range want {
+		out, code, body, _ := listEdits(t, authz.RoleEditor, "type="+kind+"&limit=200")
+		if code != http.StatusOK {
+			t.Fatalf("%s: edits list = %d: %s", kind, code, body)
+		}
+		if int64(len(out.Items)) != count {
+			t.Errorf("%s: edits count = %d, list has %d", kind, count, len(out.Items))
+		}
+	}
+}
