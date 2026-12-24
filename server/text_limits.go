@@ -125,7 +125,7 @@ func volumeLimitError(ctx context.Context, s volumeShape, live *vo.VolumeVO, vol
 		func() *limitError {
 			return optCount("systemIds", s.systemIDs, constants.MaxLinkIDCount, len(live.Systems))
 		},
-		func() *limitError { return systemTitlesLimit(s) },
+		func() *limitError { return systemTitlesLimit(s, live) },
 	}
 	for _, check := range checks {
 		if e := check(); e != nil {
@@ -196,16 +196,25 @@ func propertyLimit(props *[]propertyRequest, live *vo.VolumeVO) *limitError {
 	return nil
 }
 
-// systemTitlesLimit keeps the advisory title hints to the systems named in the same request.
-func systemTitlesLimit(s volumeShape) *limitError {
-	if s.systemTitles == nil || s.systemIDs == nil {
+// systemTitlesLimit bounds the advisory title hints: no more than the systems the volume has or
+// the request names, and no title over the title limit that the volume doesn't already carry.
+func systemTitlesLimit(s volumeShape, live *vo.VolumeVO) *limitError {
+	if s.systemTitles == nil {
 		return nil
 	}
-	if len(*s.systemTitles) > len(*s.systemIDs) && len(*s.systemTitles) > constants.MaxLinkIDCount {
-		return tooMany("systemTitles", constants.MaxLinkIDCount)
+	systems := len(live.Systems)
+	if s.systemIDs != nil {
+		systems = max(systems, len(*s.systemIDs))
+	}
+	if len(*s.systemTitles) > systems {
+		return tooMany("systemTitles", systems)
+	}
+	known := map[string]bool{}
+	for _, title := range live.SystemTitles {
+		known[title] = true
 	}
 	for _, title := range *s.systemTitles {
-		if runesOver(title, constants.MaxTitleRunes) {
+		if runesOver(title, constants.MaxTitleRunes) && !known[title] {
 			return tooLong("systemTitles item", constants.MaxTitleRunes)
 		}
 	}
@@ -230,10 +239,7 @@ func checkVolumeLimits(c *gin.Context, s volumeShape, live *vo.VolumeVO, volumeI
 // create). A field named name or title takes the title limit, any other the text limit.
 func entityLimitError[T any, V any](cfg entityVersionAPIConfig[T, V], candidate, live *T) *limitError {
 	for field, accessor := range cfg.fields {
-		max := constants.MaxTextRunes
-		if field == "name" || field == "title" {
-			max = constants.MaxTitleRunes
-		}
+		max := entityFieldMax(field)
 		current := ""
 		if live != nil {
 			current = accessor.get(live)
@@ -252,4 +258,18 @@ func entityLimitError[T any, V any](cfg entityVersionAPIConfig[T, V], candidate,
 		}
 	}
 	return nil
+}
+
+// entityFieldMax is a record field's limit by name; names and titles are short, URLs and
+// addresses a line, and any other field free text.
+func entityFieldMax(field string) int {
+	switch field {
+	case "name", "title", "short_title":
+		return constants.MaxTitleRunes
+	case "version":
+		return constants.MaxVersionRunes
+	case "address", "website", "deed":
+		return constants.MaxLineRunes
+	}
+	return constants.MaxTextRunes
 }

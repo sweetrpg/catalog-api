@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "Swagger APIs",
+        "description": "Swagger APIs\nEvery POST, PUT, and PATCH takes a JSON body of at most 1 MiB; a larger one gets 413 body_too_large. A bulk create is one body, so a batch over that is split by the caller.",
         "title": "Catalog API service",
         "termsOfService": "https://pilgrimagesoftware.com/terms/",
         "contact": {

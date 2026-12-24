@@ -11,6 +11,10 @@ const (
 	// MaxTextRunes bounds a description, notes, or any other free text.
 	MaxTextRunes = 20000
 
+	// MaxVersionRunes bounds a license's version string; MaxLineRunes a URL or address.
+	MaxVersionRunes = 100
+	MaxLineRunes    = 2000
+
 	MaxTagCount = 50
 	MaxTagRunes = 64
 

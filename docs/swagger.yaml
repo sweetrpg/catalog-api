@@ -1166,7 +1166,9 @@ info:
     email: admin@sweetrpg.com
     name: API Support
     url: https://sweetrpg.com
-  description: Swagger APIs
+  description: |-
+    Swagger APIs
+    Every POST, PUT, and PATCH takes a JSON body of at most 1 MiB; a larger one gets 413 body_too_large. A bulk create is one body, so a batch over that is split by the caller.
   license:
     name: MIT
     url: https://mit-license.org/
