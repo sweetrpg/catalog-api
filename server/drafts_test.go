@@ -13,6 +13,8 @@ import (
 	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
 	"github.com/sweetrpg/catalog-data.go/data"
+	"github.com/sweetrpg/mongodb.go/database"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 const draftUser = "auth0|test-reviewer"
@@ -246,6 +248,88 @@ func TestAReservationWithoutACreationTimeHasNoCreatedAt(t *testing.T) {
 	}
 	body, err := json.Marshal(toDraftResponse(old))
 	if err != nil || strings.Contains(string(body), "createdAt") || strings.Contains(string(body), "0001-01-01") {
+		t.Errorf("body = %s, err = %v", body, err)
+	}
+}
+
+func renewResponse(t *testing.T, deps testDeps, id string) draftResponse {
+	t.Helper()
+	rec := doRequest(t, deps.Router, http.MethodPut, "/volume-drafts/"+id+"/renew", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("renew = %d %s", rec.Code, rec.Body.String())
+	}
+	var got draftResponse
+	decodeBody(t, rec, &got)
+	return got
+}
+
+func listDraftsFor(t *testing.T, deps testDeps) []listedDraft {
+	t.Helper()
+	rec := doRequest(t, deps.Router, http.MethodGet, "/volume-drafts", nil)
+	var got []listedDraft
+	decodeBody(t, rec, &got)
+	return got
+}
+
+func TestOnlyARenewalSetsLastSavedAt(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Saved draft")
+	first := reserve(t, deps, seed.ID)
+	t.Cleanup(func() { _ = data.ReleaseDraft(context.Background(), first.ID, draftUser) })
+	if first.LastSavedAt != nil {
+		t.Fatalf("a new reservation has lastSavedAt %v", first.LastSavedAt)
+	}
+	if again := reserve(t, deps, seed.ID); again.LastSavedAt != nil {
+		t.Fatalf("reserving again set lastSavedAt %v", again.LastSavedAt)
+	}
+
+	renewed := renewResponse(t, deps, first.ID)
+	if renewed.LastSavedAt == nil || renewed.LastSavedAt.IsZero() {
+		t.Fatalf("renew did not set lastSavedAt: %+v", renewed)
+	}
+	if renewed.LastSavedAt.Nanosecond()%int(time.Millisecond) != 0 {
+		t.Errorf("lastSavedAt %v is finer than a millisecond", renewed.LastSavedAt)
+	}
+	if again := reserve(t, deps, seed.ID); again.LastSavedAt == nil || !again.LastSavedAt.Equal(*renewed.LastSavedAt) {
+		t.Errorf("reserving again changed lastSavedAt: %v, want %v", again.LastSavedAt, renewed.LastSavedAt)
+	}
+	listed := listDraftsFor(t, deps)
+	if len(listed) == 0 || listed[0].LastSavedAt == nil || !listed[0].LastSavedAt.Equal(*renewed.LastSavedAt) {
+		t.Errorf("list = %+v, want lastSavedAt %v", listed, renewed.LastSavedAt)
+	}
+}
+
+func TestAnExpiredSavedDraftKeepsItsLastSavedAtInTheList(t *testing.T) {
+	deps := draftDeps(t, authz.RoleSubmitter)
+	seed := seedVolume(t, "Expired saved draft")
+	first := reserve(t, deps, seed.ID)
+	t.Cleanup(func() { _ = data.ReleaseDraft(context.Background(), first.ID, draftUser) })
+	renewed := renewResponse(t, deps, first.ID)
+
+	_, err := database.Db.Collection("draft_reservations").UpdateOne(t.Context(), bson.M{"_id": first.ID},
+		bson.M{"$set": bson.M{"expires_at": time.Now().Add(-time.Hour)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := reserve(t, deps, seed.ID)
+	t.Cleanup(func() { _ = data.ReleaseDraft(context.Background(), second.ID, draftUser) })
+	if second.ID == first.ID || second.LastSavedAt != nil {
+		t.Fatalf("replacement = %+v, want a new reservation with no save", second)
+	}
+	for _, d := range listDraftsFor(t, deps) {
+		if d.ID == first.ID {
+			if !d.Expired || d.LastSavedAt == nil || !d.LastSavedAt.Equal(*renewed.LastSavedAt) {
+				t.Fatalf("expired copy = %+v, want expired with lastSavedAt %v", d, renewed.LastSavedAt)
+			}
+			return
+		}
+	}
+	t.Fatalf("the expired reservation is not listed")
+}
+
+func TestAReservationWithoutASaveHasNoLastSavedAt(t *testing.T) {
+	body, err := json.Marshal(toDraftResponse(&data.DraftReservation{ID: "d1", RecordID: "new", ExpiresAt: time.Now().Add(time.Hour)}))
+	if err != nil || strings.Contains(string(body), "lastSavedAt") {
 		t.Errorf("body = %s, err = %v", body, err)
 	}
 }

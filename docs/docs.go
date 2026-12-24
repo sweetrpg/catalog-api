@@ -5469,7 +5469,7 @@ const docTemplate = `{
         },
         "/volume-drafts/{draftId}/renew": {
             "put": {
-                "description": "Restarts the expiry; call on each save or upload.",
+                "description": "Restarts the expiry and records the save as lastSavedAt; call on each save or upload. Reserving again never sets lastSavedAt.",
                 "produces": [
                     "application/json"
                 ],
@@ -7185,6 +7185,10 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "lastSavedAt": {
+                    "description": "LastSavedAt is when a save last renewed the reservation. Only renewing sets it, never\ncreating or reserving again, so its absence means no save has happened.",
+                    "type": "string"
+                },
                 "recordId": {
                     "type": "string"
                 },
@@ -7268,6 +7272,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id": {
+                    "type": "string"
+                },
+                "lastSavedAt": {
+                    "description": "LastSavedAt is absent until a save has renewed the reservation.",
                     "type": "string"
                 },
                 "recordId": {
