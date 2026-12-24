@@ -1,4 +1,12 @@
 
+## 0.49.0 - 2026-12-24
+
+### Added
+- List unfinished combined reviews
+- Preview a combined review decision
+
+
+
 ## 0.48.0 - 2026-12-22
 
 ### Added
