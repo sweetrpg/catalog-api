@@ -380,8 +380,9 @@ func runCombined(c *gin.Context, store persistence.CacheStore, assetsClient *ass
 //	@Description	editor/admin only. Takes the body of the decision and the same token check, and returns the
 //	@Description	resulting content and each submission's outcome. Nothing is stored or claimed. It
 //	@Description	refuses what the decision would refuse before publishing (400 invalid_choice, 409
-//	@Description	stale or review in progress); decisions on linked entries are checked when the
-//	@Description	decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+//	@Description	stale or review in progress), except a submission with nothing applied and no mode: its
+//	@Description	state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+//	@Description	entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
 //	@Tags			review
 //	@Accept			json
 //	@Produce		json

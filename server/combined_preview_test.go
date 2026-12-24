@@ -156,3 +156,33 @@ func TestDecisionBodiesAreBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewMarksASubmissionThatNeedsAModeWhereTheDecisionRefuses(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Mode")
+	submitTitle(t, seed.ID, "Preview Mode B", "bob")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), -1)
+
+	rec := doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	p := previewOf(t, rec.Body.Bytes())
+	if len(p.Submissions) != 1 || p.Submissions[0].State != "needs_mode" {
+		t.Fatalf("submissions = %+v, want one needs_mode", p.Submissions)
+	}
+	rec = doRequest(t, editor, http.MethodPost, path, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_choice") {
+		t.Fatalf("decision = %d, want 400 invalid_choice: %s", rec.Code, rec.Body.String())
+	}
+	if got, err := data.GetVolume(t.Context(), seed.ID); err != nil || got.Title != "Preview Mode" {
+		t.Fatalf("volume = %+v, err = %v", got, err)
+	}
+
+	req.Modes = map[int]string{2: "return"}
+	rec = doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if p = previewOf(t, rec.Body.Bytes()); rec.Code != http.StatusOK || p.Submissions[0].State != "returned" {
+		t.Fatalf("preview with a mode = %d: %s", rec.Code, rec.Body.String())
+	}
+}
