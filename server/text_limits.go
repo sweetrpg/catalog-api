@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -238,7 +240,8 @@ func checkVolumeLimits(c *gin.Context, s volumeShape, live *vo.VolumeVO, volumeI
 // entityLimitError checks a record's string and list fields against the live one (nil for a
 // create). A field named name or title takes the title limit, any other the text limit.
 func entityLimitError[T any, V any](cfg entityVersionAPIConfig[T, V], candidate, live *T) *limitError {
-	for field, accessor := range cfg.fields {
+	for _, field := range slices.Sorted(maps.Keys(cfg.fields)) {
+		accessor := cfg.fields[field]
 		max := entityFieldMax(field)
 		current := ""
 		if live != nil {
@@ -248,7 +251,8 @@ func entityLimitError[T any, V any](cfg entityVersionAPIConfig[T, V], candidate,
 			return e
 		}
 	}
-	for field, accessor := range cfg.arrayFields {
+	for _, field := range slices.Sorted(maps.Keys(cfg.arrayFields)) {
+		accessor := cfg.arrayFields[field]
 		var current []string
 		if live != nil {
 			current = accessor.get(live)

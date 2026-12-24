@@ -59,7 +59,7 @@ func TestVolumeCreateRefusesOverLimitFields(t *testing.T) {
 			}
 		})
 	}
-	if rec := doPost(t, editor, "/volumes", map[string]any{"title": long(constants.MaxTitleRunes), "description": long(constants.MaxTextRunes)}); rec.Code != http.StatusCreated {
+	if rec := doPost(t, editor, "/volumes", map[string]any{"title": long(constants.MaxTitleRunes), "description": long(constants.MaxTextRunes), "notes": long(constants.MaxTextRunes)}); rec.Code != http.StatusCreated {
 		t.Fatalf("at the limits = %d, want 201: %.200s", rec.Code, rec.Body.String())
 	}
 }
@@ -234,7 +234,7 @@ func TestVolumePatchKeepsAnOverLimitTagAndPropertyListOnceItHasOne(t *testing.T)
 
 func TestBulkCreateReportsAnOverLimitEntryAndCreatesTheRest(t *testing.T) {
 	editor := newTestRouter(t, []string{authz.RoleEditor})
-	rec := doPost(t, editor, "/publishers/bulk", []map[string]any{
+	rec := doPost(t, editor, "/persons/bulk", []map[string]any{
 		{"name": "Bulk fits"}, {"name": strings.Repeat("n", constants.MaxTitleRunes+1)}})
 	if rec.Code != http.StatusOK || strings.Count(rec.Body.String(), "longer than") != 1 {
 		t.Fatalf("bulk = %d, want 200 with one size error: %.300s", rec.Code, rec.Body.String())
@@ -272,8 +272,12 @@ func TestAChunkedOversizeBodyIsRefusedForACallerWithCredentialsOnly(t *testing.T
 	if rec := chunkedPost(t, router, "/volumes", body, true); rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("chunked with credentials = %d, want 413: %.200s", rec.Code, rec.Body.String())
 	}
-	if rec := chunkedPost(t, router, "/volumes", body, false); rec.Code == http.StatusRequestEntityTooLarge {
-		t.Fatalf("an anonymous chunked body was read to the limit")
+	req := httptest.NewRequest(http.MethodPost, "/volumes", &failingReader{})
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code == http.StatusRequestEntityTooLarge || strings.Contains(rec.Body.String(), "could not be read") {
+		t.Fatalf("an anonymous chunked body was read: %d %.200s", rec.Code, rec.Body.String())
 	}
 }
 
