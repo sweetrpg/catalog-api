@@ -304,6 +304,11 @@ definitions:
         type: string
       id:
         type: string
+      lastSavedAt:
+        description: |-
+          LastSavedAt is when a save last renewed the reservation. Only renewing sets it, never
+          creating or reserving again, so its absence means no save has happened.
+        type: string
       recordId:
         type: string
       required:
@@ -362,6 +367,9 @@ definitions:
       expiresAt:
         type: string
       id:
+        type: string
+      lastSavedAt:
+        description: LastSavedAt is absent until a save has renewed the reservation.
         type: string
       recordId:
         type: string
@@ -4917,7 +4925,8 @@ paths:
       - volume-drafts
   /volume-drafts/{draftId}/renew:
     put:
-      description: Restarts the expiry; call on each save or upload.
+      description: Restarts the expiry and records the save as lastSavedAt; call on
+        each save or upload. Reserving again never sets lastSavedAt.
       parameters:
       - description: Reservation ID
         in: path
