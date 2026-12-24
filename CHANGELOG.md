@@ -1,4 +1,11 @@
 
+## 0.53.0 - 2026-12-24
+
+### Added
+- Add edits counts to review-queue pending-count
+
+
+
 ## 0.52.0 - 2026-12-24
 
 ### Added
