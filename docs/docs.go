@@ -3478,6 +3478,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/edits": {
+            "get": {
+                "description": "editor/admin only. One item per record of the type, oldest waiting first, with no submitter. Review one at GET /{plural}/{recordId}/review.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List published records that have submitted edits",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.editedRecordsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/review-queue/name-matches": {
             "get": {
                 "description": "Exact matches ignoring case, at most 20, published records first. A submitter sees published records and their own pending ones; editor/admin also see every pending one. Matches are a warning: nothing is refused.",
@@ -7074,6 +7127,48 @@ const docTemplate = `{
                 "required": {
                     "description": "Required is false when the caller needs no reservation to keep a draft.",
                     "type": "boolean"
+                }
+            }
+        },
+        "server.editedRecordVO": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "description": "Current is the live version the edits are reviewed against.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "oldestSubmittedAt": {
+                    "type": "string"
+                },
+                "recordId": {
+                    "type": "string"
+                },
+                "submissions": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "unfinished": {
+                    "description": "Unfinished is true while a combined review of the record has a stored plan.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "server.editedRecordsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.editedRecordVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
