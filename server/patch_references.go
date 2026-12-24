@@ -26,10 +26,14 @@ func addedIDs[T any](requested []string, existing []*T, id func(*T) string) []st
 	})
 }
 
-// checkPatchReferences refuses an edit that adds a link to a record that isn't published. It
+// checkPatchReferences refuses an edit that breaks a size limit or adds a link to a record that
+// isn't published. It
 // writes the response when it returns false. ownerID is the submitter of an edit held for review,
 // who may also link their own pending records and whose roles must be known; empty for a live edit.
 func checkPatchReferences(c *gin.Context, existing *vo.VolumeVO, req patchVolumeRequest, ownerID string) bool {
+	if !checkVolumeLimits(c, req.shape(), existing, existing.ID) {
+		return false
+	}
 	err := patchReferencesError(c.Request.Context(), existing, req, ownerID)
 	if err != nil {
 		writeDataError(c, err, http.StatusInternalServerError, "query_failed")

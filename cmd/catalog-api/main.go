@@ -60,6 +60,7 @@ const cacheRedisTimeout = 500 * time.Millisecond
 // @title Catalog API service
 // @version 1.0
 // @description Swagger APIs
+// @description Every POST, PUT, and PATCH takes a JSON body of at most 1 MiB; a larger one gets 413 body_too_large. A bulk create is one body, so a batch over that is split by the caller.
 // @termsOfService https://pilgrimagesoftware.com/terms/
 // @contact.name API Support
 // @contact.url https://sweetrpg.com
