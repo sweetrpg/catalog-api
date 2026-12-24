@@ -311,6 +311,35 @@ definitions:
           a draft.
         type: boolean
     type: object
+  server.editedRecordVO:
+    properties:
+      current:
+        description: Current is the live version the edits are reviewed against.
+        type: integer
+      name:
+        type: string
+      oldestSubmittedAt:
+        type: string
+      recordId:
+        type: string
+      submissions:
+        type: integer
+      type:
+        type: string
+      unfinished:
+        description: Unfinished is true while a combined review of the record has
+          a stored plan.
+        type: boolean
+    type: object
+  server.editedRecordsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.editedRecordVO'
+        type: array
+      total:
+        type: integer
+    type: object
   server.entryDecision:
     properties:
       comment:
@@ -3519,6 +3548,42 @@ paths:
       summary: Search publishers
       tags:
       - publishers
+  /review-queue/edits:
+    get:
+      description: editor/admin only. One item per record of the type, oldest waiting
+        first, with no submitter. Review one at GET /{plural}/{recordId}/review.
+      parameters:
+      - description: volume, publisher, studio, person, or license
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.editedRecordsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List published records that have submitted edits
+      tags:
+      - review
   /review-queue/name-matches:
     get:
       description: 'Exact matches ignoring case, at most 20, published records first.
