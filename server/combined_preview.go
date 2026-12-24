@@ -24,7 +24,8 @@ type previewChange struct {
 
 type previewSubmission struct {
 	Version int `json:"version"`
-	// State is what the submission becomes: partially_accepted, returned, or rejected.
+	// State is what the submission becomes: partially_accepted, returned, rejected, live (it goes
+	// live as it is), or needs_mode (nothing applied and the request has no mode for it).
 	State   string          `json:"state"`
 	Changes []previewChange `json:"changes"`
 }

@@ -519,7 +519,7 @@ const docTemplate = `{
         },
         "/licenses/{id}/review/preview": {
             "post": {
-                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress), except a submission with nothing applied and no mode: its\nstate is \"needs_mode\" and the decision still answers 400 for it. Decisions on linked\nentries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1759,7 +1759,7 @@ const docTemplate = `{
         },
         "/persons/{id}/review/preview": {
             "post": {
-                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress), except a submission with nothing applied and no mode: its\nstate is \"needs_mode\" and the decision still answers 400 for it. Decisions on linked\nentries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2808,7 +2808,7 @@ const docTemplate = `{
         },
         "/publishers/{id}/review/preview": {
             "post": {
-                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress), except a submission with nothing applied and no mode: its\nstate is \"needs_mode\" and the decision still answers 400 for it. Decisions on linked\nentries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4292,7 +4292,7 @@ const docTemplate = `{
         },
         "/studios/{id}/review/preview": {
             "post": {
-                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress), except a submission with nothing applied and no mode: its\nstate is \"needs_mode\" and the decision still answers 400 for it. Decisions on linked\nentries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5936,7 +5936,7 @@ const docTemplate = `{
         },
         "/volumes/{id}/review/preview": {
             "post": {
-                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress), except a submission with nothing applied and no mode: its\nstate is \"needs_mode\" and the decision still answers 400 for it. Decisions on linked\nentries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7442,7 +7442,7 @@ const docTemplate = `{
                     }
                 },
                 "state": {
-                    "description": "State is what the submission becomes: partially_accepted, returned, or rejected.",
+                    "description": "State is what the submission becomes: partially_accepted, returned, rejected, live (it goes\nlive as it is), or needs_mode (nothing applied and the request has no mode for it).",
                     "type": "string"
                 },
                 "version": {
