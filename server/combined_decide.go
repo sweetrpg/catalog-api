@@ -103,45 +103,55 @@ func decideCombinedReview(entityType string, store persistence.CacheStore, asset
 
 // planCombined validates the request and stores the plan. It writes the response when ok is false.
 func planCombined(c *gin.Context, entityType, id string) (*data.CombinedPlanInfo, bool) {
+	dataReq, ok := checkedCombinedRequest(c, entityType, id)
+	if !ok {
+		return nil, false
+	}
+	plan, err := data.PlanCombinedReview(c.Request.Context(), entityType, id, dataReq)
+	if err != nil {
+		combinedDataError(c, "plan_failed", err)
+		return nil, false
+	}
+	return plan, true
+}
+
+// checkedCombinedRequest binds the decision and checks it against the record's current state and
+// the review token. It writes the response when ok is false.
+func checkedCombinedRequest(c *gin.Context, entityType, id string) (data.CombinedRequest, bool) {
 	ctx := c.Request.Context()
 	var req combinedDecisionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "invalid decision"})
-		return nil, false
+		return data.CombinedRequest{}, false
 	}
 	var credits *[]catalogmodels.Credit
 	if entityType == recordTypeVolume {
 		var err error
 		if credits, err = currentCredits(ctx, id); err != nil {
 			combinedFailed(c, "query_failed", err)
-			return nil, false
+			return data.CombinedRequest{}, false
 		}
 	}
 	state, err := loadCombinedState(ctx, entityType, id, credits)
 	if err != nil {
 		combinedDataError(c, "query_failed", err)
-		return nil, false
+		return data.CombinedRequest{}, false
 	}
 	token, err := reviewToken(state)
 	if err != nil {
 		combinedFailed(c, "query_failed", err)
-		return nil, false
+		return data.CombinedRequest{}, false
 	}
 	if token != req.Token || len(state.Submissions) == 0 {
 		staleReview(c, "the record changed since it was viewed")
-		return nil, false
+		return data.CombinedRequest{}, false
 	}
 	dataReq, ok := combinedDataRequest(c, state, req)
 	if !ok {
-		return nil, false
+		return dataReq, false
 	}
 	dataReq.ExpectedCredits, dataReq.CurrentCredits = credits, credits
-	plan, err := data.PlanCombinedReview(ctx, entityType, id, dataReq)
-	if err != nil {
-		combinedDataError(c, "plan_failed", err)
-		return nil, false
-	}
-	return plan, true
+	return dataReq, true
 }
 
 func combinedDataRequest(c *gin.Context, state *combinedState, req combinedDecisionRequest) (data.CombinedRequest, bool) {
@@ -358,6 +368,45 @@ func runCombined(c *gin.Context, store persistence.CacheStore, assetsClient *ass
 		volumeEventPublisher.PublishEntityUpdated(ctx, entityType, id, result.Version, map[string]interface{}{})
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// Preview a combined review decision.
+//
+//	@Summary		Preview a record's combined review decision
+//	@Description	editor/admin only. Takes the body of the decision and the same token check, and returns the
+//	@Description	resulting content and each submission's outcome. Nothing is stored or claimed. It
+//	@Description	refuses what the decision would refuse before publishing (400 invalid_choice, 409
+//	@Description	stale or review in progress); decisions on linked entries are checked when the
+//	@Description	decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+//	@Tags			review
+//	@Accept			json
+//	@Produce		json
+//	@Param			id		path		string					true	"Record ID"
+//	@Param			request	body		combinedDecisionRequest	true	"Decision"
+//	@Success		200		{object}	combinedPreviewResponse
+//	@Failure		400		{object}	apiv.ErrorVO
+//	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		409		{object}	apiv.ErrorVO
+//	@Failure		500		{object}	apiv.ErrorVO
+//	@Router			/volumes/{id}/review/preview [post]
+//	@Router			/publishers/{id}/review/preview [post]
+//	@Router			/studios/{id}/review/preview [post]
+//	@Router			/persons/{id}/review/preview [post]
+//	@Router			/licenses/{id}/review/preview [post]
+func previewCombinedReview(entityType string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		req, ok := checkedCombinedRequest(c, entityType, id)
+		if !ok {
+			return
+		}
+		p, err := data.PreviewCombinedReview(c.Request.Context(), entityType, id, req)
+		if err != nil {
+			combinedDataError(c, "preview_failed", err)
+			return
+		}
+		c.JSON(http.StatusOK, toPreviewResponse(p))
+	}
 }
 
 // Cancel an unfinished combined review.
