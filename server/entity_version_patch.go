@@ -83,7 +83,8 @@ type entityVersionAPIConfig[T any, V any] struct {
 //	@Param			request	body	object	true	"Record fields"
 //	@Success		201	{object}	object
 //	@Success		202	{object}	pendingCreateResponse
-//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, field_too_long, too_many_items"
+//	@Failure		413		{object}	apiv.ErrorVO	"error: body_too_large (JSON body over 1 MiB)"
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Failure		503	{object}	apiv.ErrorVO
 //	@Router			/publishers [post]
@@ -96,6 +97,11 @@ func createEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store p
 		logging.Logger.Debug("createEntityVersion: enter", "recordType", cfg.recordType)
 		if err := c.ShouldBindJSON(&entity); err != nil {
 			c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: err.Error()})
+			return
+		}
+
+		if e := entityLimitError(cfg, &entity, nil); e != nil {
+			writeLimitError(c, e)
 			return
 		}
 
@@ -203,6 +209,11 @@ func bulkCreateEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 				continue
 			}
 
+			if e := entityLimitError(cfg, &entity, nil); e != nil {
+				results[i] = bulkCreateResult{Error: &e.message}
+				continue
+			}
+
 			id, err := cfg.create(c, &entity, createdBy)
 			if err != nil {
 				sentry.CaptureException(err)
@@ -235,7 +246,8 @@ func bulkCreateEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin
 //	@Param			request	body	object	true	"Changed fields"
 //	@Success		200	{object}	object
 //	@Success		202	{object}	submittedVersionResponse
-//	@Failure		400	{object}	apiv.ErrorVO
+//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, field_too_long, too_many_items"
+//	@Failure		413		{object}	apiv.ErrorVO	"error: body_too_large (JSON body over 1 MiB)"
 //	@Failure		404	{object}	apiv.ErrorVO
 //	@Failure		500	{object}	apiv.ErrorVO
 //	@Router			/publishers/{id} [patch]
@@ -277,6 +289,11 @@ func patchEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V], store pe
 		}
 		for field, value := range arrayValues {
 			cfg.arrayFields[field].set(&updated, value)
+		}
+
+		if e := entityLimitError(cfg, &updated, existing); e != nil {
+			writeLimitError(c, e)
+			return
 		}
 
 		// updated is a copy of the live record, which still names its last editor.

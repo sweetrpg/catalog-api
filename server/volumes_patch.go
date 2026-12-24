@@ -86,8 +86,9 @@ type submittedVersionResponse struct {
 //	@Param			request	body		patchVolumeRequest	true	"Fields to change"
 //	@Success		200		{object}	interface{}
 //	@Success		202		{object}	submittedVersionResponse
-//	@Failure		400		{object}	apiv.ErrorVO
+//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, unsupported_field, field_too_long, too_many_items (a field is refused only when it is over its limit and changed)"
 //	@Failure		404		{object}	apiv.ErrorVO
+//	@Failure		413		{object}	apiv.ErrorVO	"error: body_too_large (JSON body over 1 MiB)"
 //	@Failure		500		{object}	apiv.ErrorVO
 //	@Router			/volumes/{id} [patch]
 func patchVolume(c *gin.Context, store persistence.CacheStore) {

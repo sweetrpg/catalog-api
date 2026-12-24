@@ -141,7 +141,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -310,13 +316,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1332,7 +1344,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1550,13 +1568,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -2430,7 +2454,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -2599,13 +2629,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -3967,7 +4003,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -4136,13 +4178,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5519,7 +5567,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only",
+                        "description": "error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), field_too_long, too_many_items, unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5538,6 +5586,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Submitter-pending path only; error: draft_exists, draft_invalid, draft_busy, staged_asset_changed",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5698,13 +5752,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, unsupported_field, field_too_long, too_many_items (a field is refused only when it is over its limit and changed)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }

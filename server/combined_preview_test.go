@@ -151,9 +151,14 @@ func TestDecisionBodiesAreBounded(t *testing.T) {
 	req := decisionFor(viewReview(t, editor, seed.ID), 0)
 	req.Notes = map[int]string{2: strings.Repeat("x", maxDecisionBytes)}
 	for _, path := range []string{"/review", "/review/preview"} {
-		if rec := doRequest(t, editor, http.MethodPost, "/volumes/"+seed.ID+path, req); rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s oversize = %d, want 400: %.200s", path, rec.Code, rec.Body.String())
+		rec := doRequest(t, editor, http.MethodPost, "/volumes/"+seed.ID+path, req)
+		if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "body_too_large") {
+			t.Fatalf("%s oversize = %d, want 413 body_too_large: %.200s", path, rec.Code, rec.Body.String())
 		}
+	}
+	req.Notes = map[int]string{2: strings.Repeat("x", maxDecisionBytes-4096)}
+	if rec := doRequest(t, editor, http.MethodPost, "/volumes/"+seed.ID+"/review/preview", req); rec.Code != http.StatusOK {
+		t.Fatalf("just under the limit = %d, want 200: %.200s", rec.Code, rec.Body.String())
 	}
 }
 
