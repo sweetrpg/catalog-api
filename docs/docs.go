@@ -141,7 +141,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -310,13 +316,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1332,7 +1344,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -1550,13 +1568,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -2430,7 +2454,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -2599,13 +2629,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -3478,6 +3514,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/edits": {
+            "get": {
+                "description": "editor/admin only. One item per record of the type, oldest waiting first, with no submitter. Review one at GET /{plural}/{recordId}/review.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List published records that have submitted edits",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "volume, publisher, studio, person, or license",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.editedRecordsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/review-queue/name-matches": {
             "get": {
                 "description": "Exact matches ignoring case, at most 20, published records first. A submitter sees published records and their own pending ones; editor/admin also see every pending one. Matches are a warning: nothing is refused.",
@@ -3914,7 +4003,13 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -4083,13 +4178,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, field_too_long, too_many_items",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5466,7 +5567,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only",
+                        "description": "error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), field_too_long, too_many_items, unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5485,6 +5586,12 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Submitter-pending path only; error: draft_exists, draft_invalid, draft_busy, staged_asset_changed",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -5645,13 +5752,19 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "error: invalid_request, unsupported_field, field_too_long, too_many_items (a field is refused only when it is over its limit and changed)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "413": {
+                        "description": "error: body_too_large (JSON body over 1 MiB)",
                         "schema": {
                             "$ref": "#/definitions/vo.ErrorVO"
                         }
@@ -7062,6 +7175,10 @@ const docTemplate = `{
         "server.draftResponse": {
             "type": "object",
             "properties": {
+                "createdAt": {
+                    "description": "CreatedAt is when the reservation was first made. Reserving again returns the same\nreservation with the same createdAt, so a client can tell an earlier draft from a new one.",
+                    "type": "string"
+                },
                 "expiresAt": {
                     "type": "string"
                 },
@@ -7074,6 +7191,48 @@ const docTemplate = `{
                 "required": {
                     "description": "Required is false when the caller needs no reservation to keep a draft.",
                     "type": "boolean"
+                }
+            }
+        },
+        "server.editedRecordVO": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "description": "Current is the live version the edits are reviewed against.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "oldestSubmittedAt": {
+                    "type": "string"
+                },
+                "recordId": {
+                    "type": "string"
+                },
+                "submissions": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "unfinished": {
+                    "description": "Unfinished is true while a combined review of the record has a stored plan.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "server.editedRecordsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.editedRecordVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -7098,6 +7257,10 @@ const docTemplate = `{
         "server.listedDraft": {
             "type": "object",
             "properties": {
+                "createdAt": {
+                    "description": "CreatedAt is absent for a reservation made before it was recorded.",
+                    "type": "string"
+                },
                 "expired": {
                     "type": "boolean"
                 },
@@ -8263,7 +8426,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "",
 	Schemes:          []string{},
 	Title:            "Catalog API service",
-	Description:      "Swagger APIs",
+	Description:      "Swagger APIs\nEvery POST, PUT, and PATCH takes a JSON body of at most 1 MiB; a larger one gets 413 body_too_large. A bulk create is one body, so a batch over that is split by the caller.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

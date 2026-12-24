@@ -54,10 +54,23 @@ type draftResponse struct {
 	ID        string     `json:"id,omitempty"`
 	RecordID  string     `json:"recordId,omitempty"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// CreatedAt is when the reservation was first made. Reserving again returns the same
+	// reservation with the same createdAt, so a client can tell an earlier draft from a new one.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 }
 
 func toDraftResponse(d *data.DraftReservation) draftResponse {
-	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt}
+	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt, CreatedAt: reservationCreatedAt(d)}
+}
+
+// reservationCreatedAt is nil for a reservation stored before createdAt existed. Stored times
+// have millisecond precision; a reservation just inserted has more.
+func reservationCreatedAt(d *data.DraftReservation) *time.Time {
+	if d.CreatedAt.IsZero() {
+		return nil
+	}
+	created := d.CreatedAt.Truncate(time.Millisecond)
+	return &created
 }
 
 func setupDraftHandlers(g *gin.Engine, writeRoles gin.HandlerFunc) {
@@ -154,6 +167,8 @@ type listedDraft struct {
 	RecordID  string    `json:"recordId"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Expired   bool      `json:"expired"`
+	// CreatedAt is absent for a reservation made before it was recorded.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 }
 
 // List the caller's volume drafts.
@@ -175,7 +190,8 @@ func listDrafts(c *gin.Context) {
 	// Mapped field by field: the reservation carries its claim token.
 	out := make([]listedDraft, len(drafts))
 	for i, d := range drafts {
-		out[i] = listedDraft{ID: d.ID, RecordID: d.RecordID, ExpiresAt: d.ExpiresAt, Expired: !d.ExpiresAt.After(time.Now())}
+		out[i] = listedDraft{ID: d.ID, RecordID: d.RecordID, ExpiresAt: d.ExpiresAt, Expired: !d.ExpiresAt.After(time.Now()),
+			CreatedAt: reservationCreatedAt(&drafts[i])}
 	}
 	c.JSON(http.StatusOK, out)
 }

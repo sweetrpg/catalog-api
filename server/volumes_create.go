@@ -56,9 +56,10 @@ type createVolumeRequest struct {
 //	@Param			request	body		createVolumeRequest	true	"Volume to create"
 //	@Success		201		{object}	object	"Live volume as a JSON:API document (application/vnd.api+json): data.type, data.id, data.attributes and relationships for the volume resource. Headers: X-Missing-Credit (repeated; credits that may not have been saved, <personId>:<urlescaped contributionType>), X-Unattached-Asset (repeated; cover:<urlescaped id> or sample:<urlescaped id>)"
 //	@Success		202		{object}	pendingCreateResponse	"Submitted for review; body is {id, version: 1, state: submitted}"
-//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only"
+//	@Failure		400		{object}	apiv.ErrorVO	"error: invalid_request, invalid_staged_asset, sample_limit_exceeded (more than 5 samples), field_too_long, too_many_items, unknown_reference, unknown_vocabulary_value (vocabulary checks on pending creates only; a credit missing personId or contributionType fails for every role); submission_cap_reached on pending creates only"
 //	@Failure		401		{object}	apiv.ErrorVO	"Missing or invalid bearer token"
 //	@Failure		403		{object}	apiv.ErrorVO	"Caller lacks the admin, editor, or submitter role"
+//	@Failure		413		{object}	apiv.ErrorVO	"error: body_too_large (JSON body over 1 MiB)"
 //	@Failure		409		{object}	apiv.ErrorVO	"Submitter-pending path only; error: draft_exists, draft_invalid, draft_busy, staged_asset_changed"
 //	@Failure		500		{object}	apiv.ErrorVO	"error: staged_asset_check_failed, cap_lookup_failed, query_failed, create_failed"
 //	@Failure		503		{object}	apiv.ErrorVO	"error: submission_gating_unset (submitter with SUBMISSION_GATING neither on nor off); authz_unavailable or user_resolution_unavailable from the auth check"
@@ -78,6 +79,10 @@ func createVolume(c *gin.Context, assetsClient *assets.Client, store persistence
 			Error:   "sample_limit_exceeded",
 			Message: fmt.Sprintf("a volume may have at most %d samples", maxSampleAssetIds),
 		})
+		return
+	}
+
+	if !checkVolumeLimits(c, req.shape(), nil, "") {
 		return
 	}
 

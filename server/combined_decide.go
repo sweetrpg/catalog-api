@@ -101,9 +101,6 @@ func decideCombinedReview(entityType string, store persistence.CacheStore, asset
 	}
 }
 
-// maxDecisionBytes bounds a decision body: choices, modes, notes, and entry decisions are small.
-const maxDecisionBytes = 1 << 20
-
 // planCombined validates the request and stores the plan. It writes the response when ok is false.
 func planCombined(c *gin.Context, entityType, id string) (*data.CombinedPlanInfo, bool) {
 	dataReq, ok := checkedCombinedRequest(c, entityType, id)
@@ -123,7 +120,6 @@ func planCombined(c *gin.Context, entityType, id string) (*data.CombinedPlanInfo
 func checkedCombinedRequest(c *gin.Context, entityType, id string) (data.CombinedRequest, bool) {
 	ctx := c.Request.Context()
 	var req combinedDecisionRequest
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxDecisionBytes)
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, apiv.ErrorVO{Error: "invalid_request", Message: "invalid decision"})
 		return data.CombinedRequest{}, false
