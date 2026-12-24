@@ -1,4 +1,18 @@
 
+## 0.51.0 - 2026-12-24
+
+### Added
+- List published records that have submitted edits
+- Bound request bodies and text fields
+- Return a draft reservation's createdAt
+
+
+### Fixed
+- Refuse oversize bodies before reading and test every bound
+- List createdAt and omit it for old reservations
+
+
+
 ## 0.50.0 - 2026-12-24
 
 ### Added
