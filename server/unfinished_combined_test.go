@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-data.go/data"
 )
 
 func listCombined(t *testing.T, role string) (unfinishedCombinedResponse, *http.Response, string) {
@@ -24,6 +25,7 @@ func listCombined(t *testing.T, role string) (unfinishedCombinedResponse, *http.
 
 func TestQueueListsUnfinishedCombinedReviewsWithoutTheirToken(t *testing.T) {
 	editor := newTestRouter(t, []string{authz.RoleEditor})
+	t.Cleanup(func() { afterBundleStep = func(string) error { return nil } })
 	cases := map[string]bool{"claim": true, "publish": false}
 	ids := map[string]string{}
 	for step := range cases {
@@ -44,6 +46,15 @@ func TestQueueListsUnfinishedCombinedReviewsWithoutTheirToken(t *testing.T) {
 	out, resp, body := listCombined(t, authz.RoleEditor)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("list = %d: %s", resp.StatusCode, body)
+	}
+	for _, id := range ids {
+		plan, err := data.GetCombinedPlan(t.Context(), recordTypeVolume, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(body, plan.Token) {
+			t.Fatalf("list leaks the plan token for %s: %s", id, body)
+		}
 	}
 	if strings.Contains(body, "token") {
 		t.Fatalf("list leaks a token: %s", body)
