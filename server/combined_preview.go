@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/sweetrpg/catalog-data.go/data"
@@ -43,7 +44,7 @@ type combinedPreviewResponse struct {
 	Submissions []previewSubmission `json:"submissions"`
 }
 
-func toPreviewResponse(p *data.CombinedPreview) combinedPreviewResponse {
+func toPreviewResponse(p *data.CombinedPreview) (combinedPreviewResponse, error) {
 	out := combinedPreviewResponse{Current: p.Current, ChangesCurrent: p.ChangesCurrent, CreditsChanged: p.CreditsChanged,
 		Result: []previewContent{}, CoverFrom: p.CoverFrom, SamplesFrom: p.SamplesFrom, Submissions: []previewSubmission{}}
 	if p.Promoted != 0 {
@@ -53,7 +54,10 @@ func toPreviewResponse(p *data.CombinedPreview) combinedPreviewResponse {
 		out.Result = append(out.Result, previewContent{Field: r.Field, Key: r.Key, Content: slotContent(r.Content)})
 	}
 	for _, s := range p.Submissions {
-		version, _ := strconv.Atoi(s.ID)
+		version, err := strconv.Atoi(s.ID)
+		if err != nil {
+			return combinedPreviewResponse{}, fmt.Errorf("submission id %q is not a version: %w", s.ID, err)
+		}
 		sub := previewSubmission{Version: version, State: string(s.State), Changes: []previewChange{}}
 		for _, r := range s.Records {
 			sub.Changes = append(sub.Changes, previewChange{Field: r.Field, Key: r.Key, Proposed: slotContent(r.Proposed),
@@ -61,5 +65,5 @@ func toPreviewResponse(p *data.CombinedPreview) combinedPreviewResponse {
 		}
 		out.Submissions = append(out.Submissions, sub)
 	}
-	return out
+	return out, nil
 }

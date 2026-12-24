@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -99,5 +100,59 @@ func TestPreviewRefusesWhatTheDecisionRefuses(t *testing.T) {
 	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
 	if rec := doRequest(t, submitter, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusForbidden {
 		t.Fatalf("submitter = %d, want 403", rec.Code)
+	}
+}
+
+func TestPreviewRefusesWhileADecisionIsUnfinished(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Unfinished")
+	submitTitle(t, seed.ID, "Preview Unfinished B", "bob")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+	afterBundleStep = func(name string) error {
+		if name == "claim" {
+			return errors.New("stop")
+		}
+		return nil
+	}
+	t.Cleanup(func() { afterBundleStep = func(string) error { return nil } })
+	doRequest(t, editor, http.MethodPost, path, req)
+	afterBundleStep = func(string) error { return nil }
+
+	rec := doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "review_in_progress") {
+		t.Fatalf("preview = %d, want 409 review_in_progress: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPreviewIsForReviewersAndLeavesTheTokenAlone(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Token")
+	submitTitle(t, seed.ID, "Preview Token B", "bob")
+	view := viewReview(t, editor, seed.ID)
+	path := "/volumes/" + seed.ID + "/review/preview"
+
+	user := newTestRouter(t, []string{authz.RoleUser})
+	if rec := doRequest(t, user, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusForbidden {
+		t.Fatalf("user = %d, want 403", rec.Code)
+	}
+	if rec := doRequest(t, editor, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	if after := viewReview(t, editor, seed.ID); after.Token != view.Token {
+		t.Fatalf("token changed after a preview: %s -> %s", view.Token, after.Token)
+	}
+}
+
+func TestDecisionBodiesAreBounded(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Bound")
+	submitTitle(t, seed.ID, "Preview Bound B", "bob")
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+	req.Notes = map[int]string{2: strings.Repeat("x", maxDecisionBytes)}
+	for _, path := range []string{"/review", "/review/preview"} {
+		if rec := doRequest(t, editor, http.MethodPost, "/volumes/"+seed.ID+path, req); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s oversize = %d, want 400: %.200s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
