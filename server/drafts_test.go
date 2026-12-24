@@ -240,12 +240,12 @@ func TestListOwnDrafts(t *testing.T) {
 }
 
 func TestAReservationWithoutACreationTimeHasNoCreatedAt(t *testing.T) {
-	old := &data.DraftReservation{ID: "d1", RecordID: "new"}
+	old := &data.DraftReservation{ID: "d1", RecordID: "new", ExpiresAt: time.Now().Add(time.Hour)}
 	if got := toDraftResponse(old); got.CreatedAt != nil {
 		t.Errorf("createdAt = %v, want nil for a zero time", got.CreatedAt)
 	}
 	body, err := json.Marshal(toDraftResponse(old))
-	if err != nil || strings.Contains(string(body), "createdAt") || strings.Contains(string(body), "0001") {
+	if err != nil || strings.Contains(string(body), "createdAt") || strings.Contains(string(body), "0001-01-01") {
 		t.Errorf("body = %s, err = %v", body, err)
 	}
 }
