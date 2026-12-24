@@ -85,6 +85,7 @@ func setupCombinedReviewHandlers(g *gin.Engine, store persistence.CacheStore, au
 	for entityType, path := range combinedTypePaths {
 		g.GET(path+"/:id/review", reviewRoles, privateResponse, viewCombinedReview(entityType))
 		g.POST(path+"/:id/review", reviewRoles, privateResponse, decideCombinedReview(entityType, store, assetsClient))
+		g.POST(path+"/:id/review/preview", reviewRoles, privateResponse, previewCombinedReview(entityType))
 		g.DELETE(path+"/:id/review", reviewRoles, cancelCombinedReview(entityType))
 		g.GET(path+"/:id/versions/:version/outcome", writeRoles, privateResponse, getSubmissionOutcome(entityType))
 	}

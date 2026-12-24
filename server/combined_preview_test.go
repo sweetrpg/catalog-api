@@ -1,0 +1,103 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/sweetrpg/authz-client.go/authz"
+	"github.com/sweetrpg/catalog-data.go/data"
+)
+
+func previewOf(t *testing.T, body []byte) combinedPreviewResponse {
+	t.Helper()
+	var out combinedPreviewResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestPreviewShowsTheResultAndOutcomesAndStoresNothing(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview")
+	submitTitle(t, seed.ID, "Preview B", "bob")
+	submitTitle(t, seed.ID, "Preview C", "cora")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), 0)
+
+	rec := doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	p := previewOf(t, rec.Body.Bytes())
+	if !p.ChangesCurrent || p.PromotedVersion != nil || len(p.Submissions) != 2 {
+		t.Fatalf("preview = %+v", p)
+	}
+	var title any
+	for _, r := range p.Result {
+		if r.Field == "title" {
+			title = r.Content
+		}
+	}
+	if title != "Preview B" {
+		t.Fatalf("result title = %v, want Preview B", title)
+	}
+	outcomes := map[int]string{}
+	for _, s := range p.Submissions {
+		for _, c := range s.Changes {
+			if c.Field == "title" {
+				outcomes[s.Version] = c.Outcome
+			}
+		}
+	}
+	if outcomes[2] != "applied" || outcomes[3] != "replaced" {
+		t.Fatalf("outcomes = %v", outcomes)
+	}
+
+	if got, err := data.GetVolume(t.Context(), seed.ID); err != nil || got.Title != "Preview" {
+		t.Fatalf("volume = %+v, err = %v", got, err)
+	}
+	if _, err := data.GetCombinedPlan(t.Context(), recordTypeVolume, seed.ID); !errors.Is(err, data.ErrNoCombinedPlan) {
+		t.Fatalf("preview left a plan: %v", err)
+	}
+	if rec := doRequest(t, editor, http.MethodPost, path, req); rec.Code != http.StatusOK {
+		t.Fatalf("decision after preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got, err := data.GetVolume(t.Context(), seed.ID); err != nil || got.Title != "Preview B" {
+		t.Fatalf("volume after decision = %+v, err = %v", got, err)
+	}
+}
+
+func TestPreviewNamesTheVersionThatGoesLiveItself(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Lone")
+	version := submitTitle(t, seed.ID, "Preview Lone B", "bob")
+	rec := doRequest(t, editor, http.MethodPost, "/volumes/"+seed.ID+"/review/preview", decisionFor(viewReview(t, editor, seed.ID), 0))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	if p := previewOf(t, rec.Body.Bytes()); p.PromotedVersion == nil || *p.PromotedVersion != version {
+		t.Fatalf("promotedVersion = %v, want %d", p.PromotedVersion, version)
+	}
+}
+
+func TestPreviewRefusesWhatTheDecisionRefuses(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Refuse")
+	submitTitle(t, seed.ID, "Preview Refuse B", "bob")
+	path := "/volumes/" + seed.ID + "/review/preview"
+	view := viewReview(t, editor, seed.ID)
+
+	if rec := doRequest(t, editor, http.MethodPost, path, combinedDecisionRequest{Token: view.Token}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no choices = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if rec := doRequest(t, editor, http.MethodPost, path, combinedDecisionRequest{Token: "stale"}); rec.Code != http.StatusConflict {
+		t.Fatalf("stale token = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	submitter := newTestRouter(t, []string{authz.RoleSubmitter})
+	if rec := doRequest(t, submitter, http.MethodPost, path, decisionFor(view, 0)); rec.Code != http.StatusForbidden {
+		t.Fatalf("submitter = %d, want 403", rec.Code)
+	}
+}
