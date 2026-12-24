@@ -295,6 +295,11 @@ definitions:
     type: object
   server.draftResponse:
     properties:
+      createdAt:
+        description: |-
+          CreatedAt is when the reservation was first made. Reserving again returns the same
+          reservation with the same createdAt, so a client can tell an earlier draft from a new one.
+        type: string
       expiresAt:
         type: string
       id:
@@ -349,6 +354,9 @@ definitions:
     type: object
   server.listedDraft:
     properties:
+      createdAt:
+        description: CreatedAt is absent for a reservation made before it was recorded.
+        type: string
       expired:
         type: boolean
       expiresAt:
