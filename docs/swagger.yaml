@@ -316,6 +316,19 @@ definitions:
           a draft.
         type: boolean
     type: object
+  server.editedCountResponse:
+    properties:
+      license:
+        type: integer
+      person:
+        type: integer
+      publisher:
+        type: integer
+      studio:
+        type: integer
+      volume:
+        type: integer
+    type: object
   server.editedRecordVO:
     properties:
       current:
@@ -487,6 +500,11 @@ definitions:
     type: object
   server.pendingCountResponse:
     properties:
+      edits:
+        allOf:
+        - $ref: '#/definitions/server.editedCountResponse'
+        description: Edits counts published records of each type that have submitted
+          edits.
       license:
         type: integer
       person:
@@ -3701,6 +3719,7 @@ paths:
   /review-queue/pending-count:
     get:
       description: editor/admin only. How many new records of each type await review,
+        and under edits how many published records of each type have submitted edits,
         without the records themselves.
       produces:
       - application/json
