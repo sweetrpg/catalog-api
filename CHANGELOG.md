@@ -1,4 +1,11 @@
 
+## 0.50.0 - 2026-12-24
+
+### Added
+- Preview reports submissions that need a mode
+
+
+
 ## 0.49.0 - 2026-12-24
 
 ### Added

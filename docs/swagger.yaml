@@ -554,8 +554,9 @@ definitions:
           $ref: '#/definitions/server.previewChange'
         type: array
       state:
-        description: 'State is what the submission becomes: partially_accepted, returned,
-          or rejected.'
+        description: |-
+          State is what the submission becomes: partially_accepted, returned, rejected, live (it goes
+          live as it is), or needs_mode (nothing applied and the request has no mode for it).
         type: string
       version:
         type: integer
@@ -1467,8 +1468,9 @@ paths:
         editor/admin only. Takes the body of the decision and the same token check, and returns the
         resulting content and each submission's outcome. Nothing is stored or claimed. It
         refuses what the decision would refuse before publishing (400 invalid_choice, 409
-        stale or review in progress); decisions on linked entries are checked when the
-        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+        stale or review in progress), except a submission with nothing applied and no mode: its
+        state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+        entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
       parameters:
       - description: Record ID
         in: path
@@ -2282,8 +2284,9 @@ paths:
         editor/admin only. Takes the body of the decision and the same token check, and returns the
         resulting content and each submission's outcome. Nothing is stored or claimed. It
         refuses what the decision would refuse before publishing (400 invalid_choice, 409
-        stale or review in progress); decisions on linked entries are checked when the
-        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+        stale or review in progress), except a submission with nothing applied and no mode: its
+        state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+        entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
       parameters:
       - description: Record ID
         in: path
@@ -3033,8 +3036,9 @@ paths:
         editor/admin only. Takes the body of the decision and the same token check, and returns the
         resulting content and each submission's outcome. Nothing is stored or claimed. It
         refuses what the decision would refuse before publishing (400 invalid_choice, 409
-        stale or review in progress); decisions on linked entries are checked when the
-        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+        stale or review in progress), except a submission with nothing applied and no mode: its
+        state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+        entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
       parameters:
       - description: Record ID
         in: path
@@ -4052,8 +4056,9 @@ paths:
         editor/admin only. Takes the body of the decision and the same token check, and returns the
         resulting content and each submission's outcome. Nothing is stored or claimed. It
         refuses what the decision would refuse before publishing (400 invalid_choice, 409
-        stale or review in progress); decisions on linked entries are checked when the
-        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+        stale or review in progress), except a submission with nothing applied and no mode: its
+        state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+        entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
       parameters:
       - description: Record ID
         in: path
@@ -5198,8 +5203,9 @@ paths:
         editor/admin only. Takes the body of the decision and the same token check, and returns the
         resulting content and each submission's outcome. Nothing is stored or claimed. It
         refuses what the decision would refuse before publishing (400 invalid_choice, 409
-        stale or review in progress); decisions on linked entries are checked when the
-        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+        stale or review in progress), except a submission with nothing applied and no mode: its
+        state is "needs_mode" and the decision still answers 400 for it. Decisions on linked
+        entries are checked when the decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
       parameters:
       - description: Record ID
         in: path

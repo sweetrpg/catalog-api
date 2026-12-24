@@ -156,3 +156,82 @@ func TestDecisionBodiesAreBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewMarksASubmissionThatNeedsAModeWhereTheDecisionRefuses(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Mode")
+	submitTitle(t, seed.ID, "Preview Mode B", "bob")
+	path := "/volumes/" + seed.ID + "/review"
+	req := decisionFor(viewReview(t, editor, seed.ID), -1)
+
+	rec := doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	p := previewOf(t, rec.Body.Bytes())
+	if len(p.Submissions) != 1 || p.Submissions[0].State != "needs_mode" {
+		t.Fatalf("submissions = %+v, want one needs_mode", p.Submissions)
+	}
+	rec = doRequest(t, editor, http.MethodPost, path, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_choice") {
+		t.Fatalf("decision = %d, want 400 invalid_choice: %s", rec.Code, rec.Body.String())
+	}
+	if got, err := data.GetVolume(t.Context(), seed.ID); err != nil || got.Title != "Preview Mode" {
+		t.Fatalf("volume = %+v, err = %v", got, err)
+	}
+
+	req.Modes = map[int]string{2: "return"}
+	rec = doRequest(t, editor, http.MethodPost, path+"/preview", req)
+	if p = previewOf(t, rec.Body.Bytes()); rec.Code != http.StatusOK || p.Submissions[0].State != "returned" {
+		t.Fatalf("preview with a mode = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func submitDescription(t *testing.T, volumeID, description, by string) int {
+	t.Helper()
+	proposed, err := data.GetVolume(t.Context(), volumeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed.Description = description
+	version, err := data.CreateSubmittedVolumeEdit(t.Context(), volumeID, proposed, by, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return version.Version
+}
+
+func TestPreviewSeparatesAWinnerFromASubmissionThatNeedsAMode(t *testing.T) {
+	editor := newTestRouter(t, []string{authz.RoleEditor})
+	seed := seedVolume(t, "Preview Winner")
+	winner := submitTitle(t, seed.ID, "Preview Winner B", "bob")
+	loser := submitDescription(t, seed.ID, "Preview Winner notes", "cora")
+	path := "/volumes/" + seed.ID + "/review/preview"
+	view := viewReview(t, editor, seed.ID)
+	req := combinedDecisionRequest{Token: view.Token}
+	for _, s := range view.Slots {
+		option := -1
+		if s.Field == "title" {
+			option = 0
+		}
+		req.Choices = append(req.Choices, combinedChoice{Field: s.Field, Key: s.Key, Option: option})
+	}
+
+	rec := doRequest(t, editor, http.MethodPost, path, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview = %d: %s", rec.Code, rec.Body.String())
+	}
+	states := map[int]string{}
+	for _, s := range previewOf(t, rec.Body.Bytes()).Submissions {
+		states[s.Version] = s.State
+	}
+	if states[winner] != "partially_accepted" || states[loser] != "needs_mode" {
+		t.Fatalf("states = %v, want winner partially_accepted and loser needs_mode", states)
+	}
+
+	req.Modes = map[int]string{winner: "return"}
+	rec = doRequest(t, editor, http.MethodPost, path, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_choice") {
+		t.Fatalf("mode on the winner = %d, want 400 invalid_choice: %s", rec.Code, rec.Body.String())
+	}
+}
