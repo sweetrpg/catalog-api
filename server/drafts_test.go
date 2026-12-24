@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,8 +51,15 @@ func TestReserveRenewReleaseDraft(t *testing.T) {
 	first := reserve(t, deps, seed.ID)
 	defer func() { _ = data.ReleaseDraft(context.Background(), first.ID, draftUser) }()
 
-	if again := reserve(t, deps, seed.ID); again.ID != first.ID {
+	if first.CreatedAt == nil || first.CreatedAt.IsZero() {
+		t.Fatalf("first reserve has no createdAt: %+v", first)
+	}
+	again := reserve(t, deps, seed.ID)
+	if again.ID != first.ID {
 		t.Errorf("second reserve = %q, want %q", again.ID, first.ID)
+	}
+	if again.CreatedAt == nil || !again.CreatedAt.Equal(*first.CreatedAt) {
+		t.Errorf("second reserve createdAt = %v, want the first's %v", again.CreatedAt, first.CreatedAt)
 	}
 	other := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": data.NewRecord})
 	if other.Code != http.StatusConflict || !strings.Contains(other.Body.String(), "draft_exists") {
@@ -225,5 +233,19 @@ func TestListOwnDrafts(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "laim") {
 		t.Errorf("claim fields leaked: %s", rec.Body.String())
+	}
+	if draft.CreatedAt == nil || got[0].CreatedAt == nil || !got[0].CreatedAt.Equal(*draft.CreatedAt) {
+		t.Errorf("listed createdAt = %v, want the reservation's %v", got[0].CreatedAt, draft.CreatedAt)
+	}
+}
+
+func TestAReservationWithoutACreationTimeHasNoCreatedAt(t *testing.T) {
+	old := &data.DraftReservation{ID: "d1", RecordID: "new", ExpiresAt: time.Now().Add(time.Hour)}
+	if got := toDraftResponse(old); got.CreatedAt != nil {
+		t.Errorf("createdAt = %v, want nil for a zero time", got.CreatedAt)
+	}
+	body, err := json.Marshal(toDraftResponse(old))
+	if err != nil || strings.Contains(string(body), "createdAt") || strings.Contains(string(body), "0001-01-01") {
+		t.Errorf("body = %s, err = %v", body, err)
 	}
 }

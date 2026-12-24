@@ -7175,6 +7175,10 @@ const docTemplate = `{
         "server.draftResponse": {
             "type": "object",
             "properties": {
+                "createdAt": {
+                    "description": "CreatedAt is when the reservation was first made. Reserving again returns the same\nreservation with the same createdAt, so a client can tell an earlier draft from a new one.",
+                    "type": "string"
+                },
                 "expiresAt": {
                     "type": "string"
                 },
@@ -7253,6 +7257,10 @@ const docTemplate = `{
         "server.listedDraft": {
             "type": "object",
             "properties": {
+                "createdAt": {
+                    "description": "CreatedAt is absent for a reservation made before it was recorded.",
+                    "type": "string"
+                },
                 "expired": {
                     "type": "boolean"
                 },
