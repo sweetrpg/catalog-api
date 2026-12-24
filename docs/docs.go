@@ -7102,6 +7102,10 @@ const docTemplate = `{
         "server.listedDraft": {
             "type": "object",
             "properties": {
+                "createdAt": {
+                    "description": "CreatedAt is absent for a reservation made before it was recorded.",
+                    "type": "string"
+                },
                 "expired": {
                     "type": "boolean"
                 },

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -232,5 +233,19 @@ func TestListOwnDrafts(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "laim") {
 		t.Errorf("claim fields leaked: %s", rec.Body.String())
+	}
+	if draft.CreatedAt == nil || got[0].CreatedAt == nil || !got[0].CreatedAt.Equal(*draft.CreatedAt) {
+		t.Errorf("listed createdAt = %v, want the reservation's %v", got[0].CreatedAt, draft.CreatedAt)
+	}
+}
+
+func TestAReservationWithoutACreationTimeHasNoCreatedAt(t *testing.T) {
+	old := &data.DraftReservation{ID: "d1", RecordID: "new"}
+	if got := toDraftResponse(old); got.CreatedAt != nil {
+		t.Errorf("createdAt = %v, want nil for a zero time", got.CreatedAt)
+	}
+	body, err := json.Marshal(toDraftResponse(old))
+	if err != nil || strings.Contains(string(body), "createdAt") || strings.Contains(string(body), "0001") {
+		t.Errorf("body = %s, err = %v", body, err)
 	}
 }
