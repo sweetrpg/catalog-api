@@ -59,6 +59,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 
 	g.GET("/review-queue/unfinished", reviewRoles, listUnfinishedBundles)
 	g.GET("/review-queue/unfinished-combined", reviewRoles, listUnfinishedCombined)
+	g.GET("/review-queue/edits", reviewRoles, privateResponse, listEditedRecords)
 	g.GET("/review-queue/pending", writeRoles, privateResponse, listPendingSubmissions)
 	g.GET("/review-queue/pending-count", reviewRoles, privateResponse, countPendingSubmissions)
 	g.GET("/review-queue/name-matches", writeRoles, privateResponse, listNameMatches)
