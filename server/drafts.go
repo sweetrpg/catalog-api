@@ -57,10 +57,14 @@ type draftResponse struct {
 	// CreatedAt is when the reservation was first made. Reserving again returns the same
 	// reservation with the same createdAt, so a client can tell an earlier draft from a new one.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// LastSavedAt is when a save last renewed the reservation. Only renewing sets it, never
+	// creating or reserving again, so its absence means no save has happened.
+	LastSavedAt *time.Time `json:"lastSavedAt,omitempty"`
 }
 
 func toDraftResponse(d *data.DraftReservation) draftResponse {
-	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt, CreatedAt: reservationCreatedAt(d)}
+	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt,
+		CreatedAt: reservationCreatedAt(d), LastSavedAt: reservationLastSavedAt(d)}
 }
 
 // reservationCreatedAt is nil for a reservation stored before createdAt existed. Stored times
@@ -71,6 +75,15 @@ func reservationCreatedAt(d *data.DraftReservation) *time.Time {
 	}
 	created := d.CreatedAt.Truncate(time.Millisecond)
 	return &created
+}
+
+// reservationLastSavedAt is nil until a save has renewed the reservation.
+func reservationLastSavedAt(d *data.DraftReservation) *time.Time {
+	if d.LastSavedAt == nil {
+		return nil
+	}
+	saved := d.LastSavedAt.Truncate(time.Millisecond)
+	return &saved
 }
 
 func setupDraftHandlers(g *gin.Engine, writeRoles gin.HandlerFunc) {
@@ -169,6 +182,8 @@ type listedDraft struct {
 	Expired   bool      `json:"expired"`
 	// CreatedAt is absent for a reservation made before it was recorded.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// LastSavedAt is absent until a save has renewed the reservation.
+	LastSavedAt *time.Time `json:"lastSavedAt,omitempty"`
 }
 
 // List the caller's volume drafts.
@@ -191,7 +206,7 @@ func listDrafts(c *gin.Context) {
 	out := make([]listedDraft, len(drafts))
 	for i, d := range drafts {
 		out[i] = listedDraft{ID: d.ID, RecordID: d.RecordID, ExpiresAt: d.ExpiresAt, Expired: !d.ExpiresAt.After(time.Now()),
-			CreatedAt: reservationCreatedAt(&drafts[i])}
+			CreatedAt: reservationCreatedAt(&drafts[i]), LastSavedAt: reservationLastSavedAt(&drafts[i])}
 	}
 	c.JSON(http.StatusOK, out)
 }
@@ -199,7 +214,7 @@ func listDrafts(c *gin.Context) {
 // Renew a volume draft slot.
 //
 //	@Summary		Renew a volume draft slot
-//	@Description	Restarts the expiry; call on each save or upload.
+//	@Description	Restarts the expiry and records the save as lastSavedAt; call on each save or upload. Reserving again never sets lastSavedAt.
 //	@Tags			volume-drafts
 //	@Produce		json
 //	@Param			draftId	path		string	true	"Reservation ID"
