@@ -128,6 +128,37 @@ definitions:
       version:
         type: integer
     type: object
+  server.combinedPreviewResponse:
+    properties:
+      changesCurrent:
+        type: boolean
+      coverFrom:
+        description: |-
+          CoverFrom and SamplesFrom are the staged files the decision publishes; Result shows the
+          live IDs they get.
+        type: string
+      creditsChanged:
+        type: boolean
+      current:
+        type: integer
+      promotedVersion:
+        description: |-
+          PromotedVersion is the submission that goes live as it is. With changesCurrent true and no
+          promotedVersion, the review makes a derived version; its number is taken at publication.
+        type: integer
+      result:
+        items:
+          $ref: '#/definitions/server.previewContent'
+        type: array
+      samplesFrom:
+        items:
+          type: string
+        type: array
+      submissions:
+        items:
+          $ref: '#/definitions/server.previewSubmission'
+        type: array
+    type: object
   server.combinedProposal:
     properties:
       by:
@@ -496,6 +527,39 @@ definitions:
       version:
         type: integer
     type: object
+  server.previewChange:
+    properties:
+      field:
+        type: string
+      key:
+        type: string
+      outcome:
+        description: Outcome is applied, replaced, or not_applied.
+        type: string
+      proposed: {}
+      result: {}
+    type: object
+  server.previewContent:
+    properties:
+      content: {}
+      field:
+        type: string
+      key:
+        type: string
+    type: object
+  server.previewSubmission:
+    properties:
+      changes:
+        items:
+          $ref: '#/definitions/server.previewChange'
+        type: array
+      state:
+        description: 'State is what the submission becomes: partially_accepted, returned,
+          or rejected.'
+        type: string
+      version:
+        type: integer
+    type: object
   server.propertyRequest:
     properties:
       kind:
@@ -708,6 +772,38 @@ definitions:
         type: array
       total:
         type: integer
+    type: object
+  server.unfinishedCombinedResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.unfinishedCombinedVO'
+        type: array
+      total:
+        type: integer
+    type: object
+  server.unfinishedCombinedVO:
+    properties:
+      can_cancel:
+        type: boolean
+      record_id:
+        type: string
+      started_at:
+        type: string
+      started_by:
+        description: |-
+          Resume by POSTing /{plural}/{record_id}/review (the body is ignored); cancel with DELETE
+          on the same path when can_cancel is true.
+        type: string
+      submitted:
+        description: Submitted are the submitted versions the review decides.
+        items:
+          type: integer
+        type: array
+      type:
+        description: 'Type is the record type: volume, publisher, studio, person,
+          or license.'
+        type: string
     type: object
   server.vocabularyResponse:
     properties:
@@ -1361,6 +1457,54 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Decide a record's combined review
+      tags:
+      - review
+  /licenses/{id}/review/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. Takes the body of the decision and the same token check, and returns the
+        resulting content and each submission's outcome. Nothing is stored or claimed. It
+        refuses what the decision would refuse before publishing (400 invalid_choice, 409
+        stale or review in progress); decisions on linked entries are checked when the
+        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Preview a record's combined review decision
       tags:
       - review
   /licenses/{id}/versions:
@@ -2130,6 +2274,54 @@ paths:
       summary: Decide a record's combined review
       tags:
       - review
+  /persons/{id}/review/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. Takes the body of the decision and the same token check, and returns the
+        resulting content and each submission's outcome. Nothing is stored or claimed. It
+        refuses what the decision would refuse before publishing (400 invalid_choice, 409
+        stale or review in progress); decisions on linked entries are checked when the
+        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Preview a record's combined review decision
+      tags:
+      - review
   /persons/{id}/versions:
     get:
       description: Newest first. Only editor and admin see other people's unpublished
@@ -2833,6 +3025,54 @@ paths:
       summary: Decide a record's combined review
       tags:
       - review
+  /publishers/{id}/review/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. Takes the body of the decision and the same token check, and returns the
+        resulting content and each submission's outcome. Nothing is stored or claimed. It
+        refuses what the decision would refuse before publishing (400 invalid_choice, 409
+        stale or review in progress); decisions on linked entries are checked when the
+        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Preview a record's combined review decision
+      tags:
+      - review
   /publishers/{id}/versions:
     get:
       description: Newest first. Only editor and admin see other people's unpublished
@@ -3397,6 +3637,37 @@ paths:
       summary: List accepts and rejections that stopped partway
       tags:
       - volumes
+  /review-queue/unfinished-combined:
+    get:
+      description: Editor/admin only. Oldest first. Reviewers resume one by POSTing
+        /{plural}/{record_id}/review, or cancel it when can_cancel is true.
+      parameters:
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.unfinishedCombinedResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List combined reviews that stopped partway
+      tags:
+      - review
   /reviews:
     get:
       description: Lists the reviews in the database.
@@ -3771,6 +4042,54 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Decide a record's combined review
+      tags:
+      - review
+  /studios/{id}/review/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. Takes the body of the decision and the same token check, and returns the
+        resulting content and each submission's outcome. Nothing is stored or claimed. It
+        refuses what the decision would refuse before publishing (400 invalid_choice, 409
+        stale or review in progress); decisions on linked entries are checked when the
+        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Preview a record's combined review decision
       tags:
       - review
   /studios/{id}/versions:
@@ -4869,6 +5188,54 @@ paths:
           schema:
             $ref: '#/definitions/vo.ErrorVO'
       summary: Decide a record's combined review
+      tags:
+      - review
+  /volumes/{id}/review/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        editor/admin only. Takes the body of the decision and the same token check, and returns the
+        resulting content and each submission's outcome. Nothing is stored or claimed. It
+        refuses what the decision would refuse before publishing (400 invalid_choice, 409
+        stale or review in progress); decisions on linked entries are checked when the
+        decision is made. The same route exists under /publishers, /studios, /persons, and /licenses.
+      parameters:
+      - description: Record ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Decision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/server.combinedDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.combinedPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: Preview a record's combined review decision
       tags:
       - review
   /volumes/{id}/reviews:

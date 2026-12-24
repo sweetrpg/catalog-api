@@ -517,6 +517,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/licenses/{id}/review/preview": {
+            "post": {
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Preview a record's combined review decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/licenses/{id}/versions": {
             "get": {
                 "description": "Newest first. Only editor and admin see other people's unpublished versions.",
@@ -1692,6 +1757,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/persons/{id}/review/preview": {
+            "post": {
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Preview a record's combined review decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/persons/{id}/versions": {
             "get": {
                 "description": "Newest first. Only editor and admin see other people's unpublished versions.",
@@ -2676,6 +2806,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/publishers/{id}/review/preview": {
+            "post": {
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Preview a record's combined review decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/publishers/{id}/versions": {
             "get": {
                 "description": "Newest first. Only editor and admin see other people's unpublished versions.",
@@ -3468,6 +3663,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/review-queue/unfinished-combined": {
+            "get": {
+                "description": "Editor/admin only. Oldest first. Reviewers resume one by POSTing /{plural}/{record_id}/review, or cancel it when can_cancel is true.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List combined reviews that stopped partway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.unfinishedCombinedResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/reviews": {
             "get": {
                 "description": "Lists the reviews in the database.",
@@ -4027,6 +4268,71 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
+        "/studios/{id}/review/preview": {
+            "post": {
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Preview a record's combined review decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
                     },
                     "404": {
                         "description": "Not Found",
@@ -5628,6 +5934,71 @@ const docTemplate = `{
                 }
             }
         },
+        "/volumes/{id}/review/preview": {
+            "post": {
+                "description": "editor/admin only. Takes the body of the decision and the same token check, and returns the\nresulting content and each submission's outcome. Nothing is stored or claimed. It\nrefuses what the decision would refuse before publishing (400 invalid_choice, 409\nstale or review in progress); decisions on linked entries are checked when the\ndecision is made. The same route exists under /publishers, /studios, /persons, and /licenses.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "Preview a record's combined review decision",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Record ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.combinedPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/volumes/{id}/reviews": {
             "get": {
                 "description": "Lists every review for a single volume, filtered at the query layer rather than\nby fetching the whole /reviews collection. catalog-data has no ReviewsByVolume\nhelper, so this scopes the shared QueryReviews with a volume_id $in filter -\nsame approach as getPublisherVolumes.",
@@ -6452,6 +6823,46 @@ const docTemplate = `{
                 }
             }
         },
+        "server.combinedPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "changesCurrent": {
+                    "type": "boolean"
+                },
+                "coverFrom": {
+                    "description": "CoverFrom and SamplesFrom are the staged files the decision publishes; Result shows the\nlive IDs they get.",
+                    "type": "string"
+                },
+                "creditsChanged": {
+                    "type": "boolean"
+                },
+                "current": {
+                    "type": "integer"
+                },
+                "promotedVersion": {
+                    "description": "PromotedVersion is the submission that goes live as it is. With changesCurrent true and no\npromotedVersion, the review makes a derived version; its number is taken at publication.",
+                    "type": "integer"
+                },
+                "result": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.previewContent"
+                    }
+                },
+                "samplesFrom": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "submissions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.previewSubmission"
+                    }
+                }
+            }
+        },
         "server.combinedProposal": {
             "type": "object",
             "properties": {
@@ -6992,6 +7403,53 @@ const docTemplate = `{
                 }
             }
         },
+        "server.previewChange": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "description": "Outcome is applied, replaced, or not_applied.",
+                    "type": "string"
+                },
+                "proposed": {},
+                "result": {}
+            }
+        },
+        "server.previewContent": {
+            "type": "object",
+            "properties": {
+                "content": {},
+                "field": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                }
+            }
+        },
+        "server.previewSubmission": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.previewChange"
+                    }
+                },
+                "state": {
+                    "description": "State is what the submission becomes: partially_accepted, returned, or rejected.",
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "server.propertyRequest": {
             "type": "object",
             "properties": {
@@ -7296,6 +7754,49 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedCombinedResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.unfinishedCombinedVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedCombinedVO": {
+            "type": "object",
+            "properties": {
+                "can_cancel": {
+                    "type": "boolean"
+                },
+                "record_id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "started_by": {
+                    "description": "Resume by POSTing /{plural}/{record_id}/review (the body is ignored); cancel with DELETE\non the same path when can_cancel is true.",
+                    "type": "string"
+                },
+                "submitted": {
+                    "description": "Submitted are the submitted versions the review decides.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "type": {
+                    "description": "Type is the record type: volume, publisher, studio, person, or license.",
+                    "type": "string"
                 }
             }
         },

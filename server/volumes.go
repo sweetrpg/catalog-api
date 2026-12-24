@@ -58,6 +58,7 @@ func setupVolumeHandlers(g *gin.Engine, store persistence.CacheStore, ttls cache
 	reviewRoles := authz.RequireAnyRole(authzClient, constants.ServiceName, authz.RoleAdmin, authz.RoleEditor)
 
 	g.GET("/review-queue/unfinished", reviewRoles, listUnfinishedBundles)
+	g.GET("/review-queue/unfinished-combined", reviewRoles, listUnfinishedCombined)
 	g.GET("/review-queue/pending", writeRoles, privateResponse, listPendingSubmissions)
 	g.GET("/review-queue/pending-count", reviewRoles, privateResponse, countPendingSubmissions)
 	g.GET("/review-queue/name-matches", writeRoles, privateResponse, listNameMatches)
