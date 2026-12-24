@@ -3460,6 +3460,52 @@
                 }
             }
         },
+        "/review-queue/unfinished-combined": {
+            "get": {
+                "description": "Editor/admin only. Oldest first. Reviewers resume one by POSTing /{plural}/{record_id}/review, or cancel it when can_cancel is true.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "review"
+                ],
+                "summary": "List combined reviews that stopped partway",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Offset",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, at most 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.unfinishedCombinedResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/vo.ErrorVO"
+                        }
+                    }
+                }
+            }
+        },
         "/reviews": {
             "get": {
                 "description": "Lists the reviews in the database.",
@@ -7288,6 +7334,49 @@
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedCombinedResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/server.unfinishedCombinedVO"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "server.unfinishedCombinedVO": {
+            "type": "object",
+            "properties": {
+                "can_cancel": {
+                    "type": "boolean"
+                },
+                "record_id": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "started_by": {
+                    "description": "Resume by POSTing /{plural}/{record_id}/review (the body is ignored); cancel with DELETE\non the same path when can_cancel is true.",
+                    "type": "string"
+                },
+                "submitted": {
+                    "description": "Submitted are the submitted versions the review decides.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "type": {
+                    "description": "Type is the record type: volume, publisher, studio, person, or license.",
+                    "type": "string"
                 }
             }
         },

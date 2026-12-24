@@ -709,6 +709,38 @@ definitions:
       total:
         type: integer
     type: object
+  server.unfinishedCombinedResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/server.unfinishedCombinedVO'
+        type: array
+      total:
+        type: integer
+    type: object
+  server.unfinishedCombinedVO:
+    properties:
+      can_cancel:
+        type: boolean
+      record_id:
+        type: string
+      started_at:
+        type: string
+      started_by:
+        description: |-
+          Resume by POSTing /{plural}/{record_id}/review (the body is ignored); cancel with DELETE
+          on the same path when can_cancel is true.
+        type: string
+      submitted:
+        description: Submitted are the submitted versions the review decides.
+        items:
+          type: integer
+        type: array
+      type:
+        description: 'Type is the record type: volume, publisher, studio, person,
+          or license.'
+        type: string
+    type: object
   server.vocabularyResponse:
     properties:
       type:
@@ -3397,6 +3429,37 @@ paths:
       summary: List accepts and rejections that stopped partway
       tags:
       - volumes
+  /review-queue/unfinished-combined:
+    get:
+      description: Editor/admin only. Oldest first. Reviewers resume one by POSTing
+        /{plural}/{record_id}/review, or cancel it when can_cancel is true.
+      parameters:
+      - description: Offset
+        in: query
+        name: start
+        type: integer
+      - description: Page size (default 50, at most 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.unfinishedCombinedResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/vo.ErrorVO'
+      summary: List combined reviews that stopped partway
+      tags:
+      - review
   /reviews:
     get:
       description: Lists the reviews in the database.
