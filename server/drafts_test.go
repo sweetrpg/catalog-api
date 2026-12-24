@@ -50,8 +50,15 @@ func TestReserveRenewReleaseDraft(t *testing.T) {
 	first := reserve(t, deps, seed.ID)
 	defer func() { _ = data.ReleaseDraft(context.Background(), first.ID, draftUser) }()
 
-	if again := reserve(t, deps, seed.ID); again.ID != first.ID {
+	if first.CreatedAt == nil || first.CreatedAt.IsZero() {
+		t.Fatalf("first reserve has no createdAt: %+v", first)
+	}
+	again := reserve(t, deps, seed.ID)
+	if again.ID != first.ID {
 		t.Errorf("second reserve = %q, want %q", again.ID, first.ID)
+	}
+	if again.CreatedAt == nil || !again.CreatedAt.Equal(*first.CreatedAt) {
+		t.Errorf("second reserve createdAt = %v, want the first's %v", again.CreatedAt, first.CreatedAt)
 	}
 	other := doPost(t, deps.Router, "/volume-drafts", map[string]any{"recordId": data.NewRecord})
 	if other.Code != http.StatusConflict || !strings.Contains(other.Body.String(), "draft_exists") {

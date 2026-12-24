@@ -54,10 +54,15 @@ type draftResponse struct {
 	ID        string     `json:"id,omitempty"`
 	RecordID  string     `json:"recordId,omitempty"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// CreatedAt is when the reservation was first made. Reserving again returns the same
+	// reservation with the same createdAt, so a client can tell an earlier draft from a new one.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
 }
 
 func toDraftResponse(d *data.DraftReservation) draftResponse {
-	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt}
+	// Stored times have millisecond precision; a reservation just inserted has more.
+	created := d.CreatedAt.Truncate(time.Millisecond)
+	return draftResponse{Required: true, ID: d.ID, RecordID: d.RecordID, ExpiresAt: &d.ExpiresAt, CreatedAt: &created}
 }
 
 func setupDraftHandlers(g *gin.Engine, writeRoles gin.HandlerFunc) {
