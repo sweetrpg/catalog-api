@@ -205,12 +205,22 @@ type pendingCountResponse struct {
 	Studio    int64 `json:"studio"`
 	Person    int64 `json:"person"`
 	License   int64 `json:"license"`
+	// Edits counts published records of each type that have submitted edits.
+	Edits editedCountResponse `json:"edits"`
+}
+
+type editedCountResponse struct {
+	Volume    int64 `json:"volume"`
+	Publisher int64 `json:"publisher"`
+	Studio    int64 `json:"studio"`
+	Person    int64 `json:"person"`
+	License   int64 `json:"license"`
 }
 
 // Count new records awaiting review.
 //
 //	@Summary		Count pending new records
-//	@Description	editor/admin only. How many new records of each type await review, without the records themselves.
+//	@Description	editor/admin only. How many new records of each type await review, and under edits how many published records of each type have submitted edits, without the records themselves.
 //	@Tags			review
 //	@Produce		json
 //	@Success		200	{object}	pendingCountResponse
@@ -224,7 +234,15 @@ func countPendingSubmissions(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: "pending submissions could not be counted"})
 		return
 	}
+	edits, err := data.CountEditedRecords(c.Request.Context())
+	if err != nil {
+		logging.Logger.Error("countPendingSubmissions: edited count failed", "error", err)
+		sentry.CaptureException(err)
+		c.JSON(http.StatusInternalServerError, apiv.ErrorVO{Error: "query_failed", Message: "pending submissions could not be counted"})
+		return
+	}
 	c.JSON(http.StatusOK, pendingCountResponse{
 		Volume: counts.Volume, Publisher: counts.Publisher, Studio: counts.Studio, Person: counts.Person, License: counts.License,
+		Edits: editedCountResponse{Volume: edits.Volume, Publisher: edits.Publisher, Studio: edits.Studio, Person: edits.Person, License: edits.License},
 	})
 }

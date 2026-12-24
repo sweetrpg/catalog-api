@@ -3682,7 +3682,7 @@ const docTemplate = `{
         },
         "/review-queue/pending-count": {
             "get": {
-                "description": "editor/admin only. How many new records of each type await review, without the records themselves.",
+                "description": "editor/admin only. How many new records of each type await review, and under edits how many published records of each type have submitted edits, without the records themselves.",
                 "produces": [
                     "application/json"
                 ],
@@ -7198,6 +7198,26 @@ const docTemplate = `{
                 }
             }
         },
+        "server.editedCountResponse": {
+            "type": "object",
+            "properties": {
+                "license": {
+                    "type": "integer"
+                },
+                "person": {
+                    "type": "integer"
+                },
+                "publisher": {
+                    "type": "integer"
+                },
+                "studio": {
+                    "type": "integer"
+                },
+                "volume": {
+                    "type": "integer"
+                }
+            }
+        },
         "server.editedRecordVO": {
             "type": "object",
             "properties": {
@@ -7448,6 +7468,14 @@ const docTemplate = `{
         "server.pendingCountResponse": {
             "type": "object",
             "properties": {
+                "edits": {
+                    "description": "Edits counts published records of each type that have submitted edits.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/server.editedCountResponse"
+                        }
+                    ]
+                },
                 "license": {
                     "type": "integer"
                 },
