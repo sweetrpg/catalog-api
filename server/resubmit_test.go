@@ -162,7 +162,10 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
 	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
 	submitter := newTestDeps(t, []string{authz.RoleSubmitter})
-	create := doPost(t, submitter.Router, "/volumes", map[string]any{"title": "Fresh", "format": "print"})
+	create := doPost(t, submitter.Router, "/volumes", map[string]any{"title": "Fresh"})
+	if create.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %s", create.Code, create.Body.String())
+	}
 	var created pendingCreateResponse
 	decodeBody(t, create, &created)
 	path := "/volumes/" + created.ID + "/versions/1/"
