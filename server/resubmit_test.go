@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
@@ -158,7 +159,10 @@ func TestIsNewRecord(t *testing.T) {
 	}
 }
 
-func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) {
+// returnedNewVolume is a never-published volume its submitter created and a reviewer returned.
+// It returns the submitter's deps and the volume's version path.
+func returnedNewVolume(t *testing.T) (testDeps, string, string) {
+	t.Helper()
 	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
 	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
 	submitter := newTestDeps(t, []string{authz.RoleSubmitter})
@@ -173,8 +177,13 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	if got := doPost(t, editor.Router, path+"reject", map[string]any{"mode": "return"}); got.Code != http.StatusOK {
 		t.Fatalf("return = %d %s", got.Code, got.Body.String())
 	}
+	return submitter, created.ID, path
+}
+
+func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) {
+	submitter, id, path := returnedNewVolume(t)
 	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
-		RecordID: created.ID,
+		RecordID: id,
 		Fields: map[string]any{
 			"title": "Fresh", "format": "pdf",
 			"properties": []map[string]string{{"name": "pages", "kind": "int", "value": "64"}},
@@ -188,7 +197,7 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	}
 	var next submittedVersionResponse
 	decodeBody(t, rec, &next)
-	got, err := data.GetVolumeVersion(t.Context(), created.ID, next.Version, internalReader)
+	got, err := data.GetVolumeVersion(t.Context(), id, next.Version, internalReader)
 	if err != nil || got == nil {
 		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
 	}
@@ -197,6 +206,29 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	}
 	if len(got.Properties) != 1 || got.Properties[0].Name != "pages" {
 		t.Errorf("properties = %+v, want pages", got.Properties)
+	}
+}
+
+func TestResubmitAReturnedNewVolumeRefusesUnlistedVocabulary(t *testing.T) {
+	cases := []struct {
+		name   string
+		fields map[string]any
+	}{
+		{"format", map[string]any{"format": "never-listed"}},
+		{"property name", map[string]any{"properties": []map[string]string{{"name": "never-listed", "kind": "int", "value": "1"}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			submitter, id, path := returnedNewVolume(t)
+			tc.fields["title"] = "Fresh"
+			seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{RecordID: id, Fields: tc.fields})
+
+			rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unknown_vocabulary_value") {
+				t.Errorf("resubmit = %d %s, want 400 unknown_vocabulary_value", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }
 
