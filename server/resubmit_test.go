@@ -9,6 +9,7 @@ import (
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
+	"github.com/sweetrpg/catalog-api/vocabularies"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 	modelcore "github.com/sweetrpg/model-core.go/models"
@@ -181,6 +182,11 @@ func returnedNewVolume(t *testing.T) (testDeps, string, string) {
 }
 
 func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) {
+	for vocabType, value := range map[string]string{vocabularies.TypeFormat: "pdf", vocabularies.TypePropertyName: "pages"} {
+		if _, err := vocabularies.Add(t.Context(), vocabType, value); err != nil {
+			t.Fatal(err)
+		}
+	}
 	submitter, id, path := returnedNewVolume(t)
 	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
 		RecordID: id,
