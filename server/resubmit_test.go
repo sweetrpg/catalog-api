@@ -196,3 +196,44 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 		t.Errorf("properties = %+v, want pages", got.Properties)
 	}
 }
+
+func TestNewRecordChangesMapSystems(t *testing.T) {
+	withGameSystemsClient(t, fakeGameSystemsAPI(t, "slug-a", "Numenera", http.StatusNotFound))
+	ids := func(s ...string) *[]string { return &s }
+	hint := map[string]string{"unknown": "Hinted"}
+	cases := []struct {
+		name       string
+		req        patchVolumeRequest
+		wantIDs    []string
+		wantTitles map[string]string
+	}{
+		{"no systems in the session", patchVolumeRequest{}, nil, nil},
+		{"known system keeps its resolved id and title", patchVolumeRequest{SystemIDs: ids("slug-a")},
+			[]string{"meta-slug-a"}, map[string]string{"meta-slug-a": "Numenera"}},
+		{"unknown system falls back to the title hint", patchVolumeRequest{SystemIDs: ids("unknown"), SystemTitles: &hint},
+			[]string{"unknown"}, map[string]string{"unknown": "Hinted"}},
+		{"unknown system without a hint has no title", patchVolumeRequest{SystemIDs: ids("unknown")},
+			[]string{"unknown"}, map[string]string{}},
+		{"cleared systems stay cleared", patchVolumeRequest{SystemIDs: ids()}, []string{}, map[string]string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			changes := bson.M{}
+
+			newRecordChanges(t.Context(), tc.req, changes)
+
+			if !reflect.DeepEqual(changes["system_ids"], any(tc.wantIDs)) && !(tc.wantIDs == nil && changes["system_ids"] == nil) {
+				t.Errorf("system_ids = %v, want %v", changes["system_ids"], tc.wantIDs)
+			}
+			if tc.wantTitles == nil {
+				if _, set := changes["system_titles"]; set {
+					t.Errorf("system_titles = %v, want unset", changes["system_titles"])
+				}
+				return
+			}
+			if !reflect.DeepEqual(changes["system_titles"], any(tc.wantTitles)) {
+				t.Errorf("system_titles = %v, want %v", changes["system_titles"], tc.wantTitles)
+			}
+		})
+	}
+}
