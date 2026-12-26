@@ -222,14 +222,14 @@ func TestNewRecordChangesMapSystems(t *testing.T) {
 
 			newRecordChanges(t.Context(), tc.req, changes)
 
-			if !reflect.DeepEqual(changes["system_ids"], any(tc.wantIDs)) && !(tc.wantIDs == nil && changes["system_ids"] == nil) {
-				t.Errorf("system_ids = %v, want %v", changes["system_ids"], tc.wantIDs)
-			}
 			if tc.wantTitles == nil {
-				if _, set := changes["system_titles"]; set {
-					t.Errorf("system_titles = %v, want unset", changes["system_titles"])
+				if len(changes) != 0 {
+					t.Errorf("changes = %v, want none", changes)
 				}
 				return
+			}
+			if !reflect.DeepEqual(changes["system_ids"], any(tc.wantIDs)) {
+				t.Errorf("system_ids = %v, want %v", changes["system_ids"], tc.wantIDs)
 			}
 			if !reflect.DeepEqual(changes["system_titles"], any(tc.wantTitles)) {
 				t.Errorf("system_titles = %v, want %v", changes["system_titles"], tc.wantTitles)
