@@ -322,7 +322,7 @@ func newRecordChanges(ctx context.Context, req patchVolumeRequest, changes bson.
 
 // checkResubmittedLinks applies a submitter edit's reference rules to a session being
 // resubmitted. It writes the response when it returns false.
-func checkResubmittedLinks(c *gin.Context, session *editsession.Session) bool {
+func checkResubmittedLinks(c *gin.Context, session *editsession.Session, newRecord bool) bool {
 	req, err := fieldsToPatchRequest(session.Fields)
 	if err != nil {
 		writeDataError(c, err, http.StatusBadRequest, "invalid_session")
@@ -337,7 +337,26 @@ func checkResubmittedLinks(c *gin.Context, session *editsession.Session) bool {
 	if existing == nil {
 		existing = &vo.VolumeVO{ID: c.Param("id")}
 	}
-	return checkPatchReferences(c, existing, req, authz.Viewer(c))
+	if !checkPatchReferences(c, existing, req, authz.Viewer(c)) {
+		return false
+	}
+	if !newRecord {
+		return true
+	}
+	// A new volume's format and property names reach review as a create would carry them.
+	var format string
+	if req.Format != nil {
+		format = *req.Format
+	}
+	var properties []propertyRequest
+	if req.Properties != nil {
+		properties = *req.Properties
+	}
+	if err := checkVocabulary(c.Request.Context(), format, properties, nil); err != nil {
+		writeDataError(c, err, http.StatusInternalServerError, "query_failed")
+		return false
+	}
+	return true
 }
 
 // isNewRecord reports whether version is of a never-published volume: a submission with no base
@@ -389,11 +408,12 @@ func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSess
 		if !guardEdits(c, refs, err, version) {
 			return
 		}
+		newRecord := isNewRecord(found, version)
 		digests, ok := checkStagedFiles(c, assetsClient, session.StagedCoverAssetId, session.SampleAssetIds)
 		if !ok {
 			return
 		}
-		if changes, err = sessionChanges(c.Request.Context(), sessionKey, session, isNewRecord(found, version)); err != nil {
+		if changes, err = sessionChanges(c.Request.Context(), sessionKey, session, newRecord); err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_session")
 			return
 		}
@@ -404,7 +424,7 @@ func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSess
 		if len(session.SampleAssetIds) > 0 {
 			changes["staged_sample_digests"] = digests.samples
 		}
-		if !checkResubmittedLinks(c, session) {
+		if !checkResubmittedLinks(c, session, newRecord) {
 			return
 		}
 	}
