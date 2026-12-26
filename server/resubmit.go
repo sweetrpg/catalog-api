@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -238,8 +239,10 @@ func resubmitEntityVersion[T any, V any](cfg entityVersionAPIConfig[T, V]) gin.H
 	}
 }
 
-// sessionChanges are the submitter-editable fields of a volume edit session.
-func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, error) {
+// sessionChanges are the submitter-editable fields of a volume edit session. A never-published
+// volume (newRecord) also takes the fields POST /volumes accepts from a submitter and PATCH
+// reserves for editors: format, properties, and systems.
+func sessionChanges(ctx context.Context, sessionKey string, session *editsession.Session, newRecord bool) (bson.M, error) {
 	req, err := fieldsToPatchRequest(session.Fields)
 	if err != nil {
 		return nil, err
@@ -277,6 +280,9 @@ func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, er
 	if req.Credits != nil {
 		changes["pending_credits"] = pendingCredits(*req.Credits)
 	}
+	if newRecord {
+		newRecordChanges(ctx, req, changes)
+	}
 	if session.StagedCoverAssetId != "" {
 		changes["staged_cover_asset_id"] = session.StagedCoverAssetId
 	}
@@ -284,6 +290,34 @@ func sessionChanges(sessionKey string, session *editsession.Session) (bson.M, er
 		changes["staged_sample_asset_ids"] = session.SampleAssetIds
 	}
 	return changes, nil
+}
+
+// newRecordChanges adds the editor-only fields of a never-published volume, mapped as the create
+// handler stores them.
+func newRecordChanges(ctx context.Context, req patchVolumeRequest, changes bson.M) {
+	if req.Format != nil {
+		changes["format"] = *req.Format
+	}
+	if req.Properties != nil {
+		props := make([]modelcore.Property, len(*req.Properties))
+		for i, p := range *req.Properties {
+			props[i] = modelcore.Property{Name: p.Name, Kind: p.Kind, Value: p.Value}
+		}
+		changes["properties"] = props
+	}
+	if req.SystemIDs != nil {
+		refs := make([]*vo.SystemVO, len(*req.SystemIDs))
+		for i, id := range *req.SystemIDs {
+			refs[i] = &vo.SystemVO{ID: id}
+		}
+		var hint map[string]string
+		if req.SystemTitles != nil {
+			hint = *req.SystemTitles
+		}
+		systems, titles := resolveSystemRefs(ctx, refs, hint)
+		changes["system_ids"] = systemIDsOf(systems)
+		changes["system_titles"] = titles
+	}
 }
 
 // checkResubmittedLinks applies a submitter edit's reference rules to a session being
@@ -304,6 +338,17 @@ func checkResubmittedLinks(c *gin.Context, session *editsession.Session) bool {
 		existing = &vo.VolumeVO{ID: c.Param("id")}
 	}
 	return checkPatchReferences(c, existing, req, authz.Viewer(c))
+}
+
+// isNewRecord reports whether version is of a never-published volume: a submission with no base
+// version, as pending_queue.go reads it.
+func isNewRecord(versions []*vo.VolumeVersionVO, version int) bool {
+	for _, v := range versions {
+		if v.Version == version {
+			return v.BaseVersion == nil
+		}
+	}
+	return false
 }
 
 // Resubmit a returned volume version.
@@ -348,7 +393,7 @@ func resubmitVolumeVersion(c *gin.Context, assetsClient *assets.Client, editSess
 		if !ok {
 			return
 		}
-		if changes, err = sessionChanges(sessionKey, session); err != nil {
+		if changes, err = sessionChanges(c.Request.Context(), sessionKey, session, isNewRecord(found, version)); err != nil {
 			writeDataError(c, err, http.StatusBadRequest, "invalid_session")
 			return
 		}
