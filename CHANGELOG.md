@@ -1,4 +1,11 @@
 
+## 0.54.0 - 2026-12-26
+
+### Added
+- Map format, properties, and systems for a returned new volume
+
+
+
 ## 0.53.0 - 2026-12-24
 
 ### Added
