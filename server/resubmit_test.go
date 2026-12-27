@@ -3,11 +3,14 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sweetrpg/authz-client.go/authz"
 	"github.com/sweetrpg/catalog-api/constants"
 	"github.com/sweetrpg/catalog-api/editsession"
+	"github.com/sweetrpg/catalog-api/vocabularies"
 	"github.com/sweetrpg/catalog-data.go/data"
 	"github.com/sweetrpg/catalog-objects.go/vo"
 	modelcore "github.com/sweetrpg/model-core.go/models"
@@ -158,7 +161,10 @@ func TestIsNewRecord(t *testing.T) {
 	}
 }
 
-func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) {
+// returnedNewVolume is a never-published volume its submitter created and a reviewer returned.
+// It returns the submitter's deps and the volume's version path.
+func returnedNewVolume(t *testing.T) (testDeps, string, string) {
+	t.Helper()
 	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
 	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
 	submitter := newTestDeps(t, []string{authz.RoleSubmitter})
@@ -173,8 +179,18 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	if got := doPost(t, editor.Router, path+"reject", map[string]any{"mode": "return"}); got.Code != http.StatusOK {
 		t.Fatalf("return = %d %s", got.Code, got.Body.String())
 	}
+	return submitter, created.ID, path
+}
+
+func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) {
+	for vocabType, value := range map[string]string{vocabularies.TypeFormat: "pdf", vocabularies.TypePropertyName: "pages"} {
+		if _, err := vocabularies.Add(t.Context(), vocabType, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submitter, id, path := returnedNewVolume(t)
 	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
-		RecordID: created.ID,
+		RecordID: id,
 		Fields: map[string]any{
 			"title": "Fresh", "format": "pdf",
 			"properties": []map[string]string{{"name": "pages", "kind": "int", "value": "64"}},
@@ -188,7 +204,7 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	}
 	var next submittedVersionResponse
 	decodeBody(t, rec, &next)
-	got, err := data.GetVolumeVersion(t.Context(), created.ID, next.Version, internalReader)
+	got, err := data.GetVolumeVersion(t.Context(), id, next.Version, internalReader)
 	if err != nil || got == nil {
 		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
 	}
@@ -197,6 +213,29 @@ func TestResubmitAReturnedNewVolumeKeepsEditedFormatAndProperties(t *testing.T) 
 	}
 	if len(got.Properties) != 1 || got.Properties[0].Name != "pages" {
 		t.Errorf("properties = %+v, want pages", got.Properties)
+	}
+}
+
+func TestResubmitAReturnedNewVolumeRefusesUnlistedVocabulary(t *testing.T) {
+	cases := []struct {
+		name   string
+		fields map[string]any
+	}{
+		{"format", map[string]any{"format": "never-listed"}},
+		{"property name", map[string]any{"properties": []map[string]string{{"name": "never-listed", "kind": "int", "value": "1"}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			submitter, id, path := returnedNewVolume(t)
+			tc.fields["title"] = "Fresh"
+			seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{RecordID: id, Fields: tc.fields})
+
+			rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unknown_vocabulary_value") {
+				t.Errorf("resubmit = %d %s, want 400 unknown_vocabulary_value", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }
 
@@ -238,5 +277,66 @@ func TestNewRecordChangesMapSystems(t *testing.T) {
 				t.Errorf("system_titles = %v, want %v", changes["system_titles"], tc.wantTitles)
 			}
 		})
+	}
+}
+
+func TestResubmitAReturnedNewVolumeWithoutFormatOrPropertiesPasses(t *testing.T) {
+	submitter, id, path := returnedNewVolume(t)
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: id, Fields: map[string]any{"title": "Retitled"},
+	})
+
+	rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("resubmit = %d %s", rec.Code, rec.Body.String())
+	}
+	var next submittedVersionResponse
+	decodeBody(t, rec, &next)
+	got, err := data.GetVolumeVersion(t.Context(), id, next.Version, internalReader)
+	if err != nil || got == nil {
+		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
+	}
+	if got.Title != "Retitled" || got.Format != "" || len(got.Properties) != 0 {
+		t.Errorf("version = title %q format %q properties %+v, want Retitled with neither", got.Title, got.Format, got.Properties)
+	}
+}
+
+func TestResubmitAReturnedPublishedVolumeIgnoresAnUnlistedFormat(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
+	seed := seedVolume(t, "Published")
+	submitter := newTestDeps(t, []string{authz.RoleSubmitter})
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: seed.ID, Fields: map[string]any{"title": "Edited"},
+	})
+	finalize := doPost(t, submitter.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+	if finalize.Code != http.StatusAccepted {
+		t.Fatalf("finalize = %d %s", finalize.Code, finalize.Body.String())
+	}
+	var submitted submittedVersionResponse
+	decodeBody(t, finalize, &submitted)
+	path := "/volumes/" + seed.ID + "/versions/" + strconv.Itoa(submitted.Version) + "/"
+	editor := newTestDeps(t, []string{authz.RoleEditor})
+	if got := doPost(t, editor.Router, path+"reject", map[string]any{"mode": "return"}); got.Code != http.StatusOK {
+		t.Fatalf("return = %d %s", got.Code, got.Body.String())
+	}
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: seed.ID, Fields: map[string]any{"title": "Edited Again", "format": "never-listed"},
+	})
+
+	rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("resubmit = %d %s", rec.Code, rec.Body.String())
+	}
+	var next submittedVersionResponse
+	decodeBody(t, rec, &next)
+	got, err := data.GetVolumeVersion(t.Context(), seed.ID, next.Version, internalReader)
+	if err != nil || got == nil {
+		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
+	}
+	if got.Title != "Edited Again" || got.Format == "never-listed" {
+		t.Errorf("version = title %q format %q, want the title kept and the editor-only format ignored", got.Title, got.Format)
 	}
 }
