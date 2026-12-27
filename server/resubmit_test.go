@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -276,5 +277,66 @@ func TestNewRecordChangesMapSystems(t *testing.T) {
 				t.Errorf("system_titles = %v, want %v", changes["system_titles"], tc.wantTitles)
 			}
 		})
+	}
+}
+
+func TestResubmitAReturnedNewVolumeWithoutFormatOrPropertiesPasses(t *testing.T) {
+	submitter, id, path := returnedNewVolume(t)
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: id, Fields: map[string]any{"title": "Retitled"},
+	})
+
+	rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("resubmit = %d %s", rec.Code, rec.Body.String())
+	}
+	var next submittedVersionResponse
+	decodeBody(t, rec, &next)
+	got, err := data.GetVolumeVersion(t.Context(), id, next.Version, internalReader)
+	if err != nil || got == nil {
+		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
+	}
+	if got.Title != "Retitled" || got.Format != "" || len(got.Properties) != 0 {
+		t.Errorf("version = title %q format %q properties %+v, want Retitled with neither", got.Title, got.Format, got.Properties)
+	}
+}
+
+func TestResubmitAReturnedPublishedVolumeIgnoresAnUnlistedFormat(t *testing.T) {
+	t.Setenv(constants.SUBMISSION_GATING, gatingOn)
+	t.Setenv("SUBMISSION_CAP_DEFAULT", "100000")
+	seed := seedVolume(t, "Published")
+	submitter := newTestDeps(t, []string{authz.RoleSubmitter})
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: seed.ID, Fields: map[string]any{"title": "Edited"},
+	})
+	finalize := doPost(t, submitter.Router, "/volumes/"+seed.ID+"/finalize-session", nil)
+	if finalize.Code != http.StatusAccepted {
+		t.Fatalf("finalize = %d %s", finalize.Code, finalize.Body.String())
+	}
+	var submitted submittedVersionResponse
+	decodeBody(t, finalize, &submitted)
+	path := "/volumes/" + seed.ID + "/versions/" + strconv.Itoa(submitted.Version) + "/"
+	editor := newTestDeps(t, []string{authz.RoleEditor})
+	if got := doPost(t, editor.Router, path+"reject", map[string]any{"mode": "return"}); got.Code != http.StatusOK {
+		t.Fatalf("return = %d %s", got.Code, got.Body.String())
+	}
+	seedEditSession(t, submitter, "auth0|test-reviewer", "volume", editsession.Session{
+		RecordID: seed.ID, Fields: map[string]any{"title": "Edited Again", "format": "never-listed"},
+	})
+
+	rec := doPost(t, submitter.Router, path+"resubmit", nil)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("resubmit = %d %s", rec.Code, rec.Body.String())
+	}
+	var next submittedVersionResponse
+	decodeBody(t, rec, &next)
+	got, err := data.GetVolumeVersion(t.Context(), seed.ID, next.Version, internalReader)
+	if err != nil || got == nil {
+		t.Fatalf("GetVolumeVersion() = %v, %v", got, err)
+	}
+	if got.Title != "Edited Again" || got.Format == "never-listed" {
+		t.Errorf("version = title %q format %q, want the title kept and the editor-only format ignored", got.Title, got.Format)
 	}
 }
