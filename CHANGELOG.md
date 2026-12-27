@@ -1,4 +1,11 @@
 
+## 0.54.1 - 2026-12-27
+
+### Fixed
+- Vocab-check a returned new volume's format and property names
+
+
+
 ## 0.54.0 - 2026-12-26
 
 ### Added
