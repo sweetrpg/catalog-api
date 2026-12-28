@@ -2,6 +2,11 @@
 
 Thanks for considering a contribution to `catalog-api`.
 
+The [SweetRPG contribution policy](https://github.com/sweetrpg/.github/blob/master/CONTRIBUTING.md)
+applies to this repo. Read it first: it covers signing, commit messages, AI-assisted work, review,
+and credit. **All commits must be signed**, with a signature GitHub shows as Verified; we can't
+merge a PR without that. This file covers what is specific to `catalog-api`.
+
 ## Branching
 
 This repo follows the sweetrpg platform's git-flow convention:
@@ -20,14 +25,6 @@ git push -u origin feature/my-change
 # open a PR: feature/my-change -> develop
 ```
 
-## Commit messages
-
-Use [Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-<type>(<scope>): <description>
-```
-
 ## Running checks locally
 
 ```bash
@@ -36,15 +33,13 @@ go vet ./...
 go test -v -coverprofile coverage.out ./...
 ```
 
+The tests need a MongoDB: set `TEST_DB_URI`, for example
+`TEST_DB_URI=mongodb://localhost:27017/unit-tests`.
+
 Full local run (with Redis cache and MongoDB) is available via `scripts/run-docker-local.sh` /
 `docker/docker-compose.yml`.
 
-## Pull requests
-
-CI runs automatically on PRs targeting `develop`. Once checks pass and the PR is reviewed, it
-can be merged (auto-merge is enabled once required checks pass).
-
 ## Releases
 
-Versions are tagged automatically from `develop` on merge (patch bump by default). Use the
-"Bump version" workflow (`workflow_dispatch`) to cut a minor or major version instead.
+Maintainers run the "Prepare Release" workflow, which opens a `release/<version>` PR into `master`
+with an updated `CHANGELOG.md`. Merging that PR tags and publishes the release.
